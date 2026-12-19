@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import test from 'node:test';
+
+const script = resolve('scripts/plan.mjs');
+function plan(cwd, ...args) {
+    return JSON.parse(execFileSync(process.execPath, [script, ...args], { cwd, stdio: 'pipe' }));
+}
+
+function fixture(t) {
+    const cwd = mkdtempSync(join(tmpdir(), 'package-plan-'));
+    t.after(() => rmSync(cwd, { force: true, recursive: true }));
+    const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    git('init', '--quiet');
+    const write = (path, json) => {
+        mkdirSync(dirname(join(cwd, path)), { recursive: true });
+        writeFileSync(join(cwd, path), JSON.stringify(json));
+    };
+    const pkg = (dir, attrs) =>
+        write(`packages/${dir}/package.json`, {
+            name: '@signalsafe/' + dir,
+            version: '1.0.0',
+            ...attrs,
+        });
+    pkg('app', { peerDependencies: { '@signalsafe/view': '^1.0.0' } });
+    pkg('view', { optionalDependencies: { '@signalsafe/base': '1.0.0' } });
+    pkg('base', { devDependencies: { '@signalsafe/app': '0.9.0' } });
+    pkg('theme');
+    write('packages/app/example/package.json', { dependencies: { '@signalsafe/theme': '*' } });
+    write('packages/README.md', 'shared');
+    write('packages/base/a\nb', 'move me');
+    git('add', '.');
+    const base = git('write-tree');
+    return { cwd, pkg, write, git, changed: () => plan(cwd, 'changed', base) };
+}
+
+test('real package inventory has deterministic independent tags and ordered prerequisites', () => {
+    const all = plan('.', 'changed');
+    assert.deepEqual(plan('.', 'changed', '0'.repeat(40)), all);
+    const { packages, publish } = plan('.', 'release');
+    assert.equal(publish, false);
+    const versions = new Map();
+    for (const pkg of packages) {
+        assert.equal(pkg.tag, pkg.name.slice('@signalsafe/'.length) + '/v' + pkg.version);
+        for (const requirement of pkg.requires) {
+            assert.equal(versions.get(requirement.name), requirement.version);
+        }
+        versions.set(pkg.name, pkg.version);
+    }
+    assert.deepEqual(
+        [...versions.keys()].sort(),
+        all.map((slug) => '@signalsafe/' + slug),
+    );
+});
+
+test('a showcase dependency schedules its owner and transitive test-only consumers', (t) => {
+    const { changed, write } = fixture(t);
+    assert.deepEqual(changed(), []);
+    write('packages/theme/new file', 1);
+    assert.deepEqual(changed(), ['app', 'base', 'theme', 'view']);
+});
+
+test('deleting the nested manifest retains its owner without reading the removed file', (t) => {
+    const { changed, cwd } = fixture(t);
+    rmSync(join(cwd, 'packages/app/example/package.json'));
+    assert.deepEqual(changed(), ['app', 'base', 'view']);
+});
+
+test('staged moves retain both package owners even with newlines in filenames', (t) => {
+    const { changed, cwd, git } = fixture(t);
+    renameSync(join(cwd, 'packages/base/a\nb'), join(cwd, 'packages/theme/b'));
+    git('add', '.');
+    assert.deepEqual(changed(), ['app', 'base', 'theme', 'view']);
+});
+
+test('shared edits and a removed package select all surviving owners', (t) => {
+    const { changed, cwd, write } = fixture(t);
+    rmSync(join(cwd, 'packages/theme'), { recursive: true });
+    assert.deepEqual(changed(), ['app', 'base', 'view']);
+    write('packages/theme/package.json', { name: '@signalsafe/theme', version: '1.0.0' });
+    write('shared', 1);
+    assert.deepEqual(changed(), ['app', 'base', 'theme', 'view']);
+});
+
+test('release only selected packages, preserve constraints and flag historical seals', (t) => {
+    const { cwd, pkg, write } = fixture(t);
+    write('packages/app/release-artifact.json', { name: '@signalsafe/app', version: '0.9.0' });
+    const { packages } = plan(cwd, 'release', 'app', 'view');
+    assert.deepEqual(
+        packages.map((p) => p.name),
+        ['@signalsafe/view', '@signalsafe/app'],
+    );
+    assert.deepEqual(packages[1].requires, [
+        { name: '@signalsafe/view', version: '1.0.0', kind: 'peerDependencies', range: '^1.0.0' },
+    ]);
+    assert.deepEqual(packages[1].seal, { version: '0.9.0', matchesIdentity: false });
+    assert.equal(packages[0].seal, null);
+    pkg('base', { dependencies: { '@signalsafe/app': '*' } });
+    assert.throws(() => plan(cwd, 'release'), /Release dependency cycle/);
+});
+
+test('reject unknown packages, missing revisions, invalid arguments and unsafe identifiers', (t) => {
+    const { cwd, pkg } = fixture(t);
+    assert.throws(() => plan(cwd, 'release', 'unknown'), /Unknown package/);
+    assert.throws(() => plan(cwd, 'changed', 'f'.repeat(40)), /fatal:/);
+    assert.throws(() => plan(cwd, 'changed', '--help'), /Expected a full base commit SHA/);
+    assert.throws(() => plan(cwd, 'bad'), /Usage:/);
+    pkg('base', { dependencies: { '@signalsafe/view': false } });
+    assert.throws(() => plan(cwd, 'release'), /Invalid constraint/);
+    pkg('bad slug');
+    assert.throws(() => plan(cwd, 'changed'), /AssertionError/);
+});

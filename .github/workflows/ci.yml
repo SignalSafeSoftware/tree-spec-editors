@@ -1,0 +1,274 @@
+name: Package verification
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      packages: ${{ steps.select.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify selection, dependency boundaries and release order
+        run: |
+          mkdir -p coverage
+          node --experimental-test-coverage --test-coverage-include=scripts/plan.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=lcov --test-reporter-destination=coverage/plan.lcov --test scripts/plan.test.mjs
+          node scripts/plan.mjs release | tee coverage/release-plan.json
+          git rev-parse HEAD > coverage/revision.txt
+          test "$(cat coverage/revision.txt)" = "$GITHUB_SHA"
+      - name: Select changed packages and their consumers
+        id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          packages=$(node scripts/plan.mjs changed "$BASE")
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Check shared audit policy and original publisher bindings
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+          bash tests/upstream-policies.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-root-${{ github.sha }}
+          path: |
+            coverage/plan.lcov
+            coverage/sonar-policy.xml
+            coverage/release-plan.json
+            coverage/revision.txt
+          if-no-files-found: error
+          retention-days: 7
+  verify:
+    needs: plan
+    if: needs.plan.outputs.packages != '[]'
+    name: ${{ matrix.package }} (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.plan.outputs.packages) }}
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install frozen dependencies
+        run: |
+          npm install --global --ignore-scripts npm@11.21.2
+          if test -f yarn.lock; then
+            corepack enable
+            yarn install --immutable --mode=skip-build
+          else
+            npm ci --ignore-scripts --engine-strict --strict-peer-deps
+          fi
+          if [[ $PWD == */tree-spec-editor && ${{ matrix.node }} == 24 ]]; then
+            npm ci --prefix showcase --ignore-scripts --strict-peer-deps --engine-strict
+          fi
+      - name: Audit the complete graph
+        run: |
+          case "${PWD##*/}" in
+            tree-spec-editor-react|tree-spec-editor-theme-bootstrap) npm audit --package-lock-only --ignore-scripts --include=dev --include=optional --include=peer --audit-level=info ;;
+            *) npm run audit:dependencies ;;
+          esac
+      - name: Check, build and test
+        run: |
+          if [[ $PWD == */tree-spec-editor-theme-bootstrap ]]; then
+            npm run publish:dry-run
+          else
+            npm run lint
+            npm run build
+          fi
+          if [[ $PWD == */tree-spec-editor && ${{ matrix.node }} == 22 ]]; then export LIBRARY_TESTS_ONLY=1; fi
+          npm run test:coverage
+      - name: Verify the packed public interface
+        run: npm run smoke:package
+      - name: Qualify the isolated React 18 cohort
+        if: matrix.package == 'tree-spec-editor' || matrix.package == 'tree-spec-editor-react'
+        env:
+          LIBRARY_TESTS_ONLY: '1'
+        run: |
+          cohort="$RUNNER_TEMP/tree-editor-react18"
+          mkdir "$cohort"
+          # Resolve the isolated React 18 tree without the React 19 lockfile.
+          git archive HEAD -- . ':(exclude)package-lock.json' | tar -x -C "$cohort"
+          node --input-type=module - "$cohort/package.json" <<'JAVASCRIPT'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const manifest = process.argv[2];
+          const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+          Object.assign(pkg.devDependencies, {
+            react: '18.3.1',
+            'react-dom': '18.3.1',
+            '@types/react': '18.3.31',
+            '@types/react-dom': '18.3.7',
+          });
+          writeFileSync(manifest, JSON.stringify(pkg, null, 4) + '\n');
+          JAVASCRIPT
+          cd "$cohort"
+          npm install --package-lock-only --ignore-scripts --engine-strict --strict-peer-deps
+          npm ci --ignore-scripts --engine-strict --strict-peer-deps
+          npm ls react react-dom @types/react @types/react-dom
+          npm audit --package-lock-only --include=dev --include=optional --include=peer --audit-level=info
+          npm run lint
+          npm run build
+          npm run test:coverage
+          npm run smoke:package
+      - name: Verify showcase, documentation and packed layout in Chromium
+        if: matrix.package == 'tree-spec-editor-react' || (matrix.node == 24 && matrix.package != 'tree-spec-editor-core')
+        run: |
+          case "${PWD##*/}" in
+            tree-spec-editor)
+              npm --prefix showcase run build
+              node showcase/node_modules/@playwright/test/cli.js install --with-deps chromium
+              npm --prefix showcase test
+              ;;
+            tree-spec-editor-react)
+              node node_modules/playwright/cli.js install --with-deps chromium
+              npm run docs:check
+              ;;
+            tree-spec-editor-theme-bootstrap)
+              node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+              mkdir -p "$RUNNER_TEMP/theme-artifacts" "$RUNNER_TEMP/theme-consumer"
+              npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/theme-artifacts"
+              npm install --prefix "$RUNNER_TEMP/theme-consumer" --ignore-scripts --strict-peer-deps --no-audit --no-fund "$RUNNER_TEMP"/theme-artifacts/*.tgz
+              node scripts/check-choice-header-layout.mjs node_modules/playwright/index.mjs "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/choice-layout.json"
+              node scripts/check-info-layout.mjs node_modules/playwright/index.mjs "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/info-layout.json"
+              test -s "$RUNNER_TEMP/choice-layout.json"
+              test -s "$RUNNER_TEMP/info-layout.json"
+              ;;
+          esac
+      - name: Package the reviewed build
+        if: matrix.node == 24
+        run: |
+          mkdir -p "$RUNNER_TEMP/candidate/reports"
+          prefix="packages/${PWD##*/}/"
+          jq -r --arg prefix "$prefix" '.reports[] | select(startswith($prefix)) | ltrimstr($prefix)' ../../sonar-coverage.json |
+            while read -r file; do
+              test -s "$file"
+              destination="$RUNNER_TEMP/candidate/reports/$file"
+              mkdir -p "$(dirname "$destination")"
+              cp "$file" "$destination"
+            done
+          git rev-parse HEAD > "$RUNNER_TEMP/candidate/revision.txt"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/candidate"
+          cd "$RUNNER_TEMP/candidate"
+          find reports -type f -print0 | xargs -0 shasum -a 256 *.tgz revision.txt > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        if: matrix.node == 24
+        with:
+          name: candidate-${{ matrix.package }}-${{ github.sha }}
+          path: ${{ runner.temp }}/candidate
+          if-no-files-found: error
+          retention-days: 7
+  consumers:
+    needs: [plan, verify]
+    if: needs.plan.outputs.packages != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*-${{ github.sha }}'
+          path: ${{ runner.temp }}/archives
+          skip-decompress: true
+      - name: Restore reports and candidates for this revision
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m zipfile -e "$RUNNER_TEMP/archives/native-root-$GITHUB_SHA/"* coverage
+          test "$(cat coverage/revision.txt)" = "$GITHUB_SHA"
+          node scripts/plan.mjs release | cmp - coverage/release-plan.json
+          for owner in $(jq -r '.[]' <<< "$PACKAGES"); do
+            dir="$RUNNER_TEMP/candidates/$owner"
+            python -m zipfile -e "$RUNNER_TEMP/archives/candidate-$owner-$GITHUB_SHA/"* "$dir"
+            test "$(cat "$dir/revision.txt")" = "$GITHUB_SHA"
+            cp -R "$dir/reports/." "packages/$owner/"
+          done
+      - name: Verify the selected archives together with both React peers
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          npm install --global --ignore-scripts npm@11.21.2
+          for peer in 18.3.1 19.3.1; do
+            bash tests/packed-consumer.sh "$RUNNER_TEMP/candidates" "$peer"
+          done
+      - name: Check every selected native report
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: bash tests/native-inventory.sh
+      - name: Scan the complete trusted main revision
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: -Dsonar.scm.revision=${{ github.sha }}
+        env:
+          SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
+      - name: Require current Sonar inventories and coverage
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          project=$(sed -n 's/^sonar.projectKey=//p' sonar-project.properties)
+          python .codex/skills/sonar-code-audit/scripts/verify_sonar.py \
+            --project "$project" --branch "$GITHUB_REF_NAME" --default-branch "$DEFAULT_BRANCH" --revision "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: sonar-completion-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sonar-verification.json
+          if-no-files-found: error
+          retention-days: 7
+
+  complete:
+    name: Required migration checks
+    if: always()
+    needs: [plan, verify, consumers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all selected checks
+        env:
+          PLAN: ${{ needs.plan.result }}
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+          VERIFY: ${{ needs.verify.result }}
+          CONSUMERS_RESULT: ${{ needs.consumers.result }}
+        run: |
+          test "$PLAN" = success
+          expected=success
+          if test "$PACKAGES" = '[]'; then expected=skipped; fi
+          test "$VERIFY" = "$expected"
+          test "$CONSUMERS_RESULT" = "$expected"
