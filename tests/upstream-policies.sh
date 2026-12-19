@@ -11,11 +11,15 @@ python -m coverage xml --rcfile=/dev/null -o coverage/sonar-policy.xml
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 node - <<'NODE' > "$scratch/sources"
-const { readdirSync } = require('node:fs');
 const assert = require('node:assert/strict');
 const inputs = require('./upstreams.json');
-assert.deepEqual(Object.keys(inputs).sort(), readdirSync('packages').sort());
+const { ownerOf, paths } = require('./scripts/workspaces.mjs');
+const { execFileSync } = require('node:child_process');
+const tracked = execFileSync('git', ['ls-files', '-z', '--', 'packages/*/package.json'], { encoding: 'utf8' });
+const manifests = new Set(tracked.split('\0').filter(Boolean));
+for (const file of manifests) assert(ownerOf(file), `Unregistered package manifest: ${file}`);
 for (const [name, sha] of Object.entries(inputs)) {
+  assert(manifests.has(paths[name] + '/package.json'), `Missing tracked manifest for ${name}`);
   assert.match(name, /^[a-z][a-z0-9-]+$/);
   assert.match(sha, /^[a-f0-9]{40}$/);
   console.log(name, sha);

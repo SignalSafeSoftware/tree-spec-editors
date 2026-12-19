@@ -1,0 +1,264 @@
+import { fixNodeEsmRelativeImports } from '../../../../scripts/node-esm.mjs';
+import { verifyTarballContents } from '../../../../scripts/package-archive.mjs';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+function runStandaloneBuild(root, npmCmd) {
+    const buildConfigPath = path.join(root, 'tsconfig.build.json');
+    if (!fs.existsSync(buildConfigPath)) {
+        execFileSync(npmCmd, ['run', 'build'], { cwd: root, stdio: 'inherit' });
+        return;
+    }
+
+    const smokeConfigPath = path.join(root, '.smoke-tsconfig.build.json');
+    fs.writeFileSync(
+        smokeConfigPath,
+        `${JSON.stringify(
+            {
+                extends: './tsconfig.build.json',
+                compilerOptions: {
+                    paths: {},
+                },
+            },
+            null,
+            2,
+        )}\n`,
+    );
+
+    try {
+        execFileSync(npmCmd, ['exec', '--', 'tsc', '-p', smokeConfigPath], {
+            cwd: root,
+            stdio: 'inherit',
+        });
+
+        fixNodeEsmRelativeImports(path.join(root, 'dist'), { allowMissing: true });
+
+        const fixScript = path.join(root, 'scripts/fix-node-esm-relative-imports.ts');
+        if (fs.existsSync(fixScript)) {
+            execFileSync(npmCmd, ['exec', '--', 'tsx', fixScript, 'dist'], {
+                cwd: root,
+                stdio: 'inherit',
+            });
+        }
+    } finally {
+        fs.unlinkSync(smokeConfigPath);
+    }
+}
+
+/**
+ * @param {{
+ *   runtimeChecks?: Array<{ subpath?: string; exports: string[] }>;
+ *   typecheckSubpaths?: string[];
+ *   typecheckSource?: string;
+ *   dependencyArtifacts?: Record<string, string>;
+ *   consumerCohorts?: Array<{ name: string; dependencies: Record<string, string>; devDependencies: Record<string, string> }>;
+ * }} config
+ */
+export function runSmokePackage(
+    config,
+    root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
+) {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+    runStandaloneBuild(root, npmCmd);
+
+    const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-pack-'));
+    const packOutput = execFileSync(
+        npmCmd,
+        ['pack', '--ignore-scripts', '--pack-destination', packDir],
+        {
+            cwd: root,
+            encoding: 'utf8',
+        },
+    );
+    const tgzName = packOutput
+        .trim()
+        .split('\n')
+        .map((line) => line.trim())
+        .findLast(Boolean);
+    if (!tgzName) {
+        throw new Error('npm pack did not return a tarball name');
+    }
+    const tgzPath = path.join(packDir, tgzName);
+
+    verifyTarballContents(tgzPath, pkg);
+
+    try {
+        for (const cohort of config.consumerCohorts ?? [{}]) {
+            runConsumer(config, pkg, npmCmd, tgzPath, cohort);
+        }
+    } finally {
+        fs.rmSync(packDir, { recursive: true, force: true });
+    }
+}
+
+function runConsumer(config, pkg, npmCmd, tgzPath, cohort) {
+    const consumerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-consumer-'));
+    try {
+        console.log(`smoke-package cohort: ${cohort.name ?? 'development'}`);
+        const dependencies = {
+            [pkg.name]: `file:${tgzPath}`,
+            ...getRegistryDeps(pkg),
+            ...getPeerInstallVersions(pkg),
+            ...config.dependencyArtifacts,
+            ...cohort.dependencies,
+        };
+
+        const devDependencies = {};
+        if (config.typecheckSubpaths?.length) {
+            devDependencies.typescript = pkg.devDependencies?.typescript || '^5.4.2';
+            if (pkg.peerDependencies?.react) {
+                devDependencies['@types/react'] =
+                    pkg.devDependencies?.['@types/react'] || '^18.2.66';
+                devDependencies['@types/react-dom'] =
+                    pkg.devDependencies?.['@types/react-dom'] || '^18.2.22';
+            }
+        }
+
+        fs.writeFileSync(
+            path.join(consumerDir, 'package.json'),
+            `${JSON.stringify(
+                {
+                    name: 'smoke-consumer',
+                    private: true,
+                    type: 'module',
+                    allowScripts: { [pkg.name]: false },
+                    dependencies,
+                    devDependencies: { ...devDependencies, ...cohort.devDependencies },
+                },
+                null,
+                2,
+            )}\n`,
+        );
+
+        execFileSync(
+            npmCmd,
+            ['install', '--ignore-scripts', '--strict-peer-deps', '--no-fund', '--no-audit'],
+            { cwd: consumerDir, stdio: 'inherit' },
+        );
+
+        execFileSync(
+            npmCmd,
+            [
+                'ci',
+                '--ignore-scripts',
+                '--strict-peer-deps',
+                '--engine-strict',
+                '--no-fund',
+                '--no-audit',
+            ],
+            { cwd: consumerDir, stdio: 'inherit' },
+        );
+
+        execFileSync(
+            npmCmd,
+            [
+                'audit',
+                '--include=dev',
+                '--include=optional',
+                '--include=peer',
+                '--audit-level=info',
+            ],
+            { cwd: consumerDir, stdio: 'inherit' },
+        );
+
+        if (config.runtimeChecks?.length) {
+            runRuntimeChecks(consumerDir, pkg.name, config.runtimeChecks);
+        }
+
+        if (config.typecheckSubpaths?.length) {
+            runTypeChecks(consumerDir, pkg.name, config.typecheckSubpaths, config.typecheckSource);
+        }
+
+        console.log(`smoke-package: OK (${pkg.name}@${pkg.version})`);
+    } finally {
+        fs.rmSync(consumerDir, { recursive: true, force: true });
+    }
+}
+
+function getRegistryDeps(pkg) {
+    const out = {};
+    for (const [name, range] of Object.entries(pkg.dependencies || {})) {
+        if (name.startsWith('@signalsafe/')) {
+            out[name] = range;
+        }
+    }
+    return out;
+}
+
+function getPeerInstallVersions(pkg) {
+    const out = {};
+    for (const name of Object.keys(pkg.peerDependencies || {})) {
+        out[name] = pkg.devDependencies?.[name] || pkg.peerDependencies[name];
+    }
+    return out;
+}
+
+function resolveImportSpecifier(packageName, subpath = '.') {
+    if (!subpath || subpath === '.') {
+        return packageName;
+    }
+    return `${packageName}/${subpath.replace(/^\.\//, '')}`;
+}
+
+function runRuntimeChecks(consumerDir, packageName, runtimeChecks) {
+    const lines = ['import assert from "node:assert";', ''];
+    runtimeChecks.forEach((check, index) => {
+        const spec = resolveImportSpecifier(packageName, check.subpath);
+        const alias = `mod${index}`;
+        lines.push(`const ${alias} = await import(${JSON.stringify(spec)});`);
+        for (const exportName of check.exports) {
+            const message = JSON.stringify(`missing export ${exportName} from ${spec}`);
+            lines.push(`assert.ok(typeof ${alias}.${exportName} !== "undefined", ${message});`);
+        }
+        lines.push('');
+    });
+    lines.push('console.log("runtime import checks OK");');
+
+    const verifyPath = path.join(consumerDir, 'verify-runtime.mjs');
+    fs.writeFileSync(verifyPath, lines.join('\n'));
+    execFileSync(process.execPath, [verifyPath], { cwd: consumerDir, stdio: 'inherit' });
+}
+
+function runTypeChecks(consumerDir, packageName, subpaths, source = '') {
+    const importLines = subpaths.map((subpath, index) => {
+        const spec = resolveImportSpecifier(packageName, subpath);
+        return `import * as Smoke${index} from ${JSON.stringify(spec)};\nvoid Smoke${index};`;
+    });
+
+    fs.writeFileSync(
+        path.join(consumerDir, 'consumer.tsx'),
+        `${importLines.join('\n')}\n${source}\nexport {};\n`,
+    );
+    fs.writeFileSync(
+        path.join(consumerDir, 'tsconfig.json'),
+        `${JSON.stringify(
+            {
+                compilerOptions: {
+                    module: 'NodeNext',
+                    moduleResolution: 'NodeNext',
+                    strict: true,
+                    exactOptionalPropertyTypes: true,
+                    noEmit: true,
+                    skipLibCheck: false,
+                    jsx: 'react-jsx',
+                    lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+                },
+                include: ['consumer.tsx', `node_modules/${packageName}/dist/**/*.d.ts`],
+            },
+            null,
+            2,
+        )}\n`,
+    );
+
+    const compiler = path.join(consumerDir, 'node_modules/typescript/bin/tsc');
+    execFileSync(process.execPath, [compiler, '-p', 'tsconfig.json'], {
+        cwd: consumerDir,
+        stdio: 'inherit',
+    });
+    console.log('type declaration checks OK');
+}

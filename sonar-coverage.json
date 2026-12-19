@@ -3,25 +3,25 @@
     "coverage/plan.lcov",
     "coverage/audit.lcov",
     "coverage/sonar-policy.xml",
-    "packages/tree-spec-editor/coverage/lcov.info",
-    "packages/tree-spec-editor/coverage/config.lcov",
-    "packages/tree-spec-editor-core/coverage/lcov.info",
-    "packages/tree-spec-editor-core/coverage/config.lcov",
-    "packages/tree-spec-editor-react/coverage/lcov.info",
-    "packages/tree-spec-editor-react/coverage/config.lcov",
-    "packages/tree-spec-editor-theme-bootstrap/coverage.lcov"
+    "packages/shell/react/coverage/lcov.info",
+    "packages/shell/react/coverage/config.lcov",
+    "packages/core/coverage/lcov.info",
+    "packages/core/coverage/config.lcov",
+    "packages/canvas/react/coverage/lcov.info",
+    "packages/canvas/react/coverage/config.lcov",
+    "packages/theme/bootstrap/coverage.lcov"
   ],
   "nonExecutable": {
-    "packages/tree-spec-editor/src/index.ts": "Static named/type re-export barrel, with no executable implementation or expressions. Native V8 reports LF=0; imported module behavior and the installed public root are covered by owning tests.",
-    "packages/tree-spec-editor/src/lib/toolbar/defaultToolbarTypes.ts": "Type/interface declarations and one static upstream AUTOSAVE_STATUS re-export; no owned executable implementation. Native V8 reports LF=0.",
-    "packages/tree-spec-editor/showcase/public/jsoneditor/jsoneditor.min.js": "Vendored upstream JSONEditor9.10.0 minifieddistribution; not authoredpackagecode. check-build.mjs verifiesbyteidentityagainstthefrozeninstalledvendor. SHA256 66f6d2e34cce842cf44c60e19ba131f34b45bf516c92bd1c67ba9cc9f8d598f0",
-    "packages/tree-spec-editor-core/src/index.ts": "Public export-only barrel containing static named re-exports and type exports; no owned executable expressions, functions or statements. Native V8 confirms LF=0; runtime targets and installed public root are covered by owning module and package-boundary tests.",
-    "packages/tree-spec-editor-react/src/index.ts": "Static named/type re-export barrel with no authored executable implementation or expressions. Native V8 reports LF=0; owning modules and installed public exports are tested.",
-    "packages/tree-spec-editor-react/src/contextMenu/types.ts": "Only the CanvasContextMenuState discriminated type alias; no runtime statements or values. Native V8 reports LF=0.",
-    "packages/tree-spec-editor-react/src/hooks/types.ts": "Type-only imports, interfaces and type aliases for editor adapters and hook contracts; no executable implementation. Native V8 reports LF=0.",
-    "packages/tree-spec-editor-react/src/nodes/types.ts": "Only a type-only EditorNode import and PromptNodeData type alias; no runtime implementation. Native V8 reports LF=0."
+    "packages/shell/react/src/index.ts": "Static named/type re-export barrel, with no executable implementation or expressions. Native V8 reports LF=0; imported module behavior and the installed public root are covered by owning tests.",
+    "packages/shell/react/src/lib/toolbar/defaultToolbarTypes.ts": "Type/interface declarations and one static upstream AUTOSAVE_STATUS re-export; no owned executable implementation. Native V8 reports LF=0.",
+    "packages/shell/react/showcase/public/jsoneditor/jsoneditor.min.js": "Vendored upstream JSONEditor9.10.0 minifieddistribution; not authoredpackagecode. check-build.mjs verifiesbyteidentityagainstthefrozeninstalledvendor. SHA256 66f6d2e34cce842cf44c60e19ba131f34b45bf516c92bd1c67ba9cc9f8d598f0",
+    "packages/core/src/index.ts": "Public export-only barrel containing static named re-exports and type exports; no owned executable expressions, functions or statements. Native V8 confirms LF=0; runtime targets and installed public root are covered by owning module and package-boundary tests.",
+    "packages/canvas/react/src/index.ts": "Static named/type re-export barrel with no authored executable implementation or expressions. Native V8 reports LF=0; owning modules and installed public exports are tested.",
+    "packages/canvas/react/src/contextMenu/types.ts": "Only the CanvasContextMenuState discriminated type alias; no runtime statements or values. Native V8 reports LF=0.",
+    "packages/canvas/react/src/hooks/types.ts": "Type-only imports, interfaces and type aliases for editor adapters and hook contracts; no executable implementation. Native V8 reports LF=0.",
+    "packages/canvas/react/src/nodes/types.ts": "Only a type-only EditorNode import and PromptNodeData type alias; no runtime implementation. Native V8 reports LF=0."
   },
   "testHarnesses": {
-    "packages/tree-spec-editor/showcase/playwright.config.ts": "Genuine Playwrightbrowser-testconfiguration: testmatch/timeout/previewserver and runneroptions; no product or build-helper behavior. Classified under Sonar testownership."
+    "packages/shell/react/showcase/playwright.config.ts": "Genuine Playwrightbrowser-testconfiguration: testmatch/timeout/previewserver and runneroptions; no product or build-helper behavior. Classified under Sonar testownership."
   }
 }

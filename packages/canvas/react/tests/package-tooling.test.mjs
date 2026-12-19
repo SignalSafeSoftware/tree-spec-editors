@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runSmokePackage } from '../scripts/smoke-package-lib.mjs';
+
+const roots = [];
+function fixture() {
+    const root = mkdtempSync(join(tmpdir(), 'tree-editor-react-tooling-'));
+    roots.push(root);
+    return root;
+}
+afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+describe('owning package production tools', () => {
+    it('builds, packs, installs and checks a disposable package through the real tools', () => {
+        const root = fixture();
+        const scripts = resolve(import.meta.dirname, '../scripts');
+        mkdirSync(join(root, 'scripts'));
+        cpSync(join(scripts, 'public-declarations.mjs'), join(root, 'scripts/public-declarations.mjs'));
+        writeFileSync(
+            join(root, 'package.json'),
+            JSON.stringify({
+                name: 'tree-editor-react-smoke-fixture',
+                version: '1.0.0',
+                type: 'module',
+                main: './dist/index.js',
+                types: './dist/index.d.ts',
+                files: ['dist', 'README.md', 'LICENSE'],
+                scripts: { build: 'node scripts/build.mjs' },
+            }),
+        );
+        writeFileSync(join(root, 'README.md'), 'Fixture package');
+        writeFileSync(join(root, 'LICENSE'), 'MIT');
+        writeFileSync(
+            join(root, 'scripts/build.mjs'),
+            "import { mkdirSync, writeFileSync } from 'node:fs'; mkdirSync('dist', {recursive:true}); writeFileSync('dist/index.js', 'export const fixture = true;'); writeFileSync('dist/index.d.ts', 'export declare const fixture: boolean;');",
+        );
+        runSmokePackage({ runtimeChecks: [{ exports: ['fixture'] }] }, root);
+        // Missing exports must fail the actual installed consumer, not a source alias.
+        assert.throws(() =>
+            runSmokePackage({ runtimeChecks: [{ subpath: '.', exports: ['absent'] }] }, root),
+        );
+        // An unbuildable package must stop before it can be approved for publication.
+        writeFileSync(join(root, 'scripts/build.mjs'), "throw new Error('broken build fixture');");
+        assert.throws(() => runSmokePackage({}, root));
+    }, 120000);
+
+    it('checks the real owning public root and strict installed declarations', async () => {
+        const output = vi.spyOn(console, 'log');
+        const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+        try {
+            await import('../scripts/smoke-package.mjs');
+            expect(output).toHaveBeenCalledWith(
+                expect.stringMatching(/^tarball contents audit OK \(\d+ paths\)$/),
+            );
+            expect(output).toHaveBeenCalledWith('type declaration checks OK');
+            expect(output).toHaveBeenCalledWith(`smoke-package: OK (${pkg.name}@${pkg.version})`);
+        } finally {
+            output.mockRestore();
+        }
+    }, 120000);
+});

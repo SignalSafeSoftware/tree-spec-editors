@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       packages: ${{ steps.select.outputs.packages }}
+      paths: ${{ steps.select.outputs.paths }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -26,7 +27,7 @@ jobs:
       - name: Verify selection, dependency boundaries and release order
         run: |
           mkdir -p coverage
-          node --experimental-test-coverage --test-coverage-include=scripts/plan.mjs --test-coverage-include=scripts/package-archive.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=lcov --test-reporter-destination=coverage/plan.lcov --test scripts/plan.test.mjs tests/package-archive.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/plan.mjs --test-coverage-include=scripts/workspaces.mjs --test-coverage-include=scripts/node-esm.mjs --test-coverage-include=scripts/package-archive.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=lcov --test-reporter-destination=coverage/plan.lcov --test scripts/plan.test.mjs tests/node-esm.test.mjs tests/package-archive.test.mjs
           node scripts/plan.mjs release | tee coverage/release-plan.json
           git rev-parse HEAD > coverage/revision.txt
           test "$(cat coverage/revision.txt)" = "$GITHUB_SHA"
@@ -35,6 +36,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          paths=$(node scripts/workspaces.mjs)
+          echo "paths=$paths" >> "$GITHUB_OUTPUT"
           packages=$(node scripts/plan.mjs changed "$BASE")
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -57,6 +60,8 @@ jobs:
   verify:
     needs: plan
     if: needs.plan.outputs.packages != '[]'
+    env:
+      PACKAGE_SLUG: ${{ matrix.package }}
     name: ${{ matrix.package }} (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -67,7 +72,7 @@ jobs:
         node: [22, 24]
     defaults:
       run:
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ fromJSON(needs.plan.outputs.paths)[matrix.package] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -83,13 +88,13 @@ jobs:
         run: npm audit --prefix showcase --package-lock-only --ignore-scripts --include=dev --include=optional --include=peer --audit-level=info
       - name: Check, build and test
         run: |
-          if [[ $PWD == */tree-spec-editor-theme-bootstrap ]]; then
+          if [[ $PACKAGE_SLUG == tree-spec-editor-theme-bootstrap ]]; then
             yarn run publish:dry-run
           else
             yarn run lint
             yarn run build
           fi
-          if [[ $PWD == */tree-spec-editor && ${{ matrix.node }} == 22 ]]; then export LIBRARY_TESTS_ONLY=1; fi
+          if [[ $PACKAGE_SLUG == tree-spec-editor && ${{ matrix.node }} == 22 ]]; then export LIBRARY_TESTS_ONLY=1; fi
           yarn run test:coverage
       - name: Verify the packed public interface
         run: yarn run smoke:package
@@ -99,9 +104,10 @@ jobs:
           LIBRARY_TESTS_ONLY: '1'
         run: |
           cohortRoot="$RUNNER_TEMP/tree-editor-react18"
-          cohort="$cohortRoot/packages/${PWD##*/}"
-          mkdir -p "$cohort" "$cohortRoot/scripts"
-          cp "$GITHUB_WORKSPACE/scripts/package-archive.mjs" "$cohortRoot/scripts/"
+          cohort="$cohortRoot/${PWD#"$GITHUB_WORKSPACE/"}"
+          mkdir -p "$cohort" "$cohortRoot/scripts" "$cohortRoot/tests"
+          cp "$GITHUB_WORKSPACE/tests/package-dependencies.ts" "$cohortRoot/tests/"
+          cp "$GITHUB_WORKSPACE"/scripts/{package-archive,node-esm}.mjs "$cohortRoot/scripts/"
           # Resolve the isolated React 18 tree without the React 19 lockfile.
           git archive HEAD -- . ':(exclude)package-lock.json' | tar -x -C "$cohort"
           node --input-type=module - "$cohort/package.json" <<'JAVASCRIPT'
@@ -128,7 +134,7 @@ jobs:
       - name: Verify showcase, documentation and packed layout in Chromium
         if: matrix.package == 'tree-spec-editor-react' || (matrix.node == 24 && matrix.package != 'tree-spec-editor-core')
         run: |
-          case "${PWD##*/}" in
+          case "$PACKAGE_SLUG" in
             tree-spec-editor)
               npm --prefix showcase run build
               node showcase/node_modules/@playwright/test/cli.js install --with-deps chromium
@@ -162,8 +168,8 @@ jobs:
         if: matrix.node == 24
         run: |
           mkdir -p "$RUNNER_TEMP/candidate/reports"
-          prefix="packages/${PWD##*/}/"
-          jq -r --arg prefix "$prefix" '.reports[] | select(startswith($prefix)) | ltrimstr($prefix)' ../../sonar-coverage.json |
+          prefix="${PWD#"$GITHUB_WORKSPACE/"}/"
+          jq -r --arg prefix "$prefix" '.reports[] | select(startswith($prefix)) | ltrimstr($prefix)' "$GITHUB_WORKSPACE/sonar-coverage.json" |
             while read -r file; do
               test -s "$file"
               destination="$RUNNER_TEMP/candidate/reports/$file"
@@ -212,11 +218,13 @@ jobs:
           python -m zipfile -e "$RUNNER_TEMP/archives/native-root-$GITHUB_SHA/"* coverage
           test "$(cat coverage/revision.txt)" = "$GITHUB_SHA"
           node scripts/plan.mjs release | cmp - coverage/release-plan.json
+          paths=$(node scripts/workspaces.mjs)
           for owner in $(jq -r '.[]' <<< "$PACKAGES"); do
             dir="$RUNNER_TEMP/candidates/$owner"
             python -m zipfile -e "$RUNNER_TEMP/archives/candidate-$owner-$GITHUB_SHA/"* "$dir"
             test "$(cat "$dir/revision.txt")" = "$GITHUB_SHA"
-            cp -R "$dir/reports/." "packages/$owner/"
+            location=$(jq -er --arg owner "$owner" '.[$owner]' <<< "$paths")
+            cp -R "$dir/reports/." "$location/"
           done
       - uses: $/.github/actions/setup-packages
         with:

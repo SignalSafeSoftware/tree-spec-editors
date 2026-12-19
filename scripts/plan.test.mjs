@@ -25,6 +25,11 @@ function fixture(t) {
             version: '1.0.0',
             ...attrs,
         });
+    function register(slugs) {
+        write('package.json', { workspaces: slugs.map((slug) => 'packages/' + slug) });
+        write('upstreams.json', Object.fromEntries(slugs.map((slug) => [slug, 'fixture'])));
+    }
+    register(['app', 'view', 'base', 'theme']);
     pkg('app', { peerDependencies: { '@signalsafe/view': '^1.0.0' } });
     pkg('view', { optionalDependencies: { '@signalsafe/base': '1.0.0' } });
     pkg('base', { devDependencies: { '@signalsafe/app': '0.9.0' } });
@@ -34,7 +39,7 @@ function fixture(t) {
     write('packages/base/a\nb', 'move me');
     git('add', '.');
     const base = git('write-tree');
-    return { cwd, pkg, write, git, changed: () => plan(cwd, 'changed', base) };
+    return { cwd, pkg, write, git, register, changed: () => plan(cwd, 'changed', base) };
 }
 
 test('real package inventory has deterministic independent tags and ordered prerequisites', () => {
@@ -77,9 +82,11 @@ test('staged moves retain both package owners even with newlines in filenames', 
 });
 
 test('shared edits and a removed package select all surviving owners', (t) => {
-    const { changed, cwd, write } = fixture(t);
+    const { changed, cwd, write, register } = fixture(t);
+    register(['app', 'view', 'base']);
     rmSync(join(cwd, 'packages/theme'), { recursive: true });
     assert.deepEqual(changed(), ['app', 'base', 'view']);
+    register(['app', 'view', 'base', 'theme']);
     write('packages/theme/package.json', { name: '@signalsafe/theme', version: '1.0.0' });
     write('shared', 1);
     assert.deepEqual(changed(), ['app', 'base', 'theme', 'view']);
@@ -110,6 +117,41 @@ test('reject unknown packages, missing revisions, invalid arguments and unsafe i
     assert.throws(() => plan(cwd, 'bad'), /Usage:/);
     pkg('base', { dependencies: { '@signalsafe/view': false } });
     assert.throws(() => plan(cwd, 'release'), /Invalid constraint/);
-    pkg('bad slug');
+    pkg('base', { name: '@signalsafe/bad slug' });
     assert.throws(() => plan(cwd, 'changed'), /AssertionError/);
+});
+
+test('nested roots keep their stable owners, consumer edges and tags', (t) => {
+    const { cwd, git, write, changed } = fixture(t);
+    const paths = { app: 'packages/app/react', view: 'packages/view', base: 'packages/base', theme: 'packages/theme/bootstrap' };
+    for (const slug of ['app', 'theme']) {
+        renameSync(join(cwd, 'packages', slug), join(cwd, slug));
+        mkdirSync(join(cwd, 'packages', slug));
+        renameSync(join(cwd, slug), join(cwd, paths[slug]));
+    }
+    write('package.json', { workspaces: Object.values(paths) });
+    assert.deepEqual(changed(), Object.keys(paths).sort());
+    const location = resolve('scripts/workspaces.mjs');
+    assert.deepEqual(JSON.parse(execFileSync(process.execPath, [location], { cwd })), paths);
+    git('add', '.');
+    const base = git('write-tree');
+    write('packages/app/react/source.ts', 1);
+    assert.deepEqual(plan(cwd, 'changed', base), ['app', 'base', 'view']);
+    write('packages/theme/bootstrap/styles.css', 1);
+    assert.deepEqual(plan(cwd, 'changed', base), Object.keys(paths).sort());
+    assert.equal(plan(cwd, 'release', 'theme').packages[0].tag, 'theme/v1.0.0');
+});
+
+test('reject unsafe, overlapping, duplicate and unregistered workspaces', (t) => {
+    const { cwd, write, pkg } = fixture(t);
+    write('package.json', { workspaces: ['packages/../outside'] });
+    assert.throws(() => plan(cwd, 'changed'), /AssertionError/);
+    write('package.json', { workspaces: ['packages/app', 'packages/app'] });
+    assert.throws(() => plan(cwd, 'changed'), /Duplicate workspace/);
+    write('package.json', { workspaces: ['packages/app'] });
+    assert.throws(() => plan(cwd, 'changed'), /AssertionError/);
+    pkg('app/child', { name: '@signalsafe/child' });
+    write('upstreams.json', { app: 'fixture', child: 'fixture' });
+    write('package.json', { workspaces: ['packages/app', 'packages/app/child'] });
+    assert.throws(() => plan(cwd, 'changed'), /Overlapping workspace/);
 });

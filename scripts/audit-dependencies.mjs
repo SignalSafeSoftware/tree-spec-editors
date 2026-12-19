@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import process from 'node:process';
 import { createRequire } from 'node:module';
+import { packages as libraries } from './workspaces.mjs';
 const require = createRequire(import.meta.url);
 const { parse } = require('yaml');
 const semver = require('semver');
-const owners = new Set(Object.keys(require('../upstreams.json')).map((name) => `@signalsafe/${name}`));
 const workspaces = new Set([
     require('../package.json').name + '@workspace:.',
-    ...Array.from(owners, (name) => `${name}@workspace:packages/${name.split('/')[1]}`),
+    ...Array.from(libraries.values(), ({ pkg, dir }) => `${pkg.name}@workspace:${dir}`),
 ]);
 
 // Audit every unique locked registry version, including optional packages for other
@@ -37,7 +37,7 @@ export function createAuditLock(source) {
         }
         const [name, version] = locator.split('@npm:');
         assert.match(name, /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i);
-        assert.ok(!owners.has(name), `Expected local workspace for ${name}`);
+        assert.ok(!libraries.has(name), `Expected local workspace for ${name}`);
         assert.equal(semver.valid(version), entry.version, 'Invalid registry version');
         assert.equal(locator, name + '@npm:' + entry.version);
         // Yarn omits archive checksums for conditional platform packages. Audit their identities too.

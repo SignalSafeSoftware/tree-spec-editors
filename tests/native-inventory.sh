@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Check every package on main and the complete affected set on pull requests.
-PYTHONPATH=.codex/skills/sonar-code-audit/scripts python - <<'PY'
+locations=$(node scripts/workspaces.mjs)
+WORKSPACE_PATHS="$locations" PYTHONPATH=.codex/skills/sonar-code-audit/scripts python - <<'PY'
 from pathlib import Path
 import json
 import os
@@ -10,22 +11,26 @@ from verify_sonar import (coverage_inventory, coverage_policy, executable_files,
 
 root = Path.cwd()
 policy = Path('sonar-coverage.json')
-owners = set(json.loads(Path('upstreams.json').read_text()))
+locations = json.loads(os.environ['WORKSPACE_PATHS'])
+owners = set(locations)
 selected = set(json.loads(os.environ['PACKAGES'])) if 'PACKAGES' in os.environ else owners
 if not selected or not selected <= owners:
     raise ValueError('Missing or unknown packages')
 if os.environ.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch') and selected != owners:
     raise ValueError('A branch or manual verification requires the entire family')
 
+def owner(path):
+    return next(name for name, directory in locations.items() if Path(path).is_relative_to(directory))
+
 def included(path):
-    return not path.startswith('packages/') or path.split('/')[1] in selected
+    return not path.startswith('packages/') or owner(path) in selected
 
 scope = coverage_policy(root, policy)
 reports = [name for name in scope.reports if included(name)]
 for name in reports:
     if not name.startswith('packages/'):
         continue
-    package = Path(*Path(name).parts[:2])
+    package = Path(locations[owner(name)])
     report = Path(name)
     if report.resolve(strict=True) != root / report or report.stat().st_nlink != 1:
         raise ValueError(f'Expected a single regular report at {name}')

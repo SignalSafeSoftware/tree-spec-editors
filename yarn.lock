@@ -229,9 +229,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@signalsafe/tree-spec-editor-core@npm:^0.2.8, @signalsafe/tree-spec-editor-core@workspace:packages/tree-spec-editor-core":
+"@signalsafe/tree-spec-editor-core@npm:^0.2.8, @signalsafe/tree-spec-editor-core@workspace:packages/core":
   version: 0.0.0-use.local
-  resolution: "@signalsafe/tree-spec-editor-core@workspace:packages/tree-spec-editor-core"
+  resolution: "@signalsafe/tree-spec-editor-core@workspace:packages/core"
   dependencies:
     "@signalsafe/tree-spec": "npm:^0.4.7"
     "@types/dagre": "npm:^0.7.52"
@@ -243,9 +243,9 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@signalsafe/tree-spec-editor-react@npm:0.4.1, @signalsafe/tree-spec-editor-react@workspace:packages/tree-spec-editor-react":
+"@signalsafe/tree-spec-editor-react@npm:0.4.1, @signalsafe/tree-spec-editor-react@workspace:packages/canvas/react":
   version: 0.0.0-use.local
-  resolution: "@signalsafe/tree-spec-editor-react@workspace:packages/tree-spec-editor-react"
+  resolution: "@signalsafe/tree-spec-editor-react@workspace:packages/canvas/react"
   dependencies:
     "@signalsafe/tree-spec": "npm:^0.4.7"
     "@signalsafe/tree-spec-editor-core": "npm:^0.2.8"
@@ -272,17 +272,17 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@signalsafe/tree-spec-editor-theme-bootstrap@workspace:packages/tree-spec-editor-theme-bootstrap":
+"@signalsafe/tree-spec-editor-theme-bootstrap@workspace:packages/theme/bootstrap":
   version: 0.0.0-use.local
-  resolution: "@signalsafe/tree-spec-editor-theme-bootstrap@workspace:packages/tree-spec-editor-theme-bootstrap"
+  resolution: "@signalsafe/tree-spec-editor-theme-bootstrap@workspace:packages/theme/bootstrap"
   dependencies:
     playwright: "npm:1.66.0"
   languageName: unknown
   linkType: soft
 
-"@signalsafe/tree-spec-editor@workspace:packages/tree-spec-editor":
+"@signalsafe/tree-spec-editor@workspace:packages/shell/react":
   version: 0.0.0-use.local
-  resolution: "@signalsafe/tree-spec-editor@workspace:packages/tree-spec-editor"
+  resolution: "@signalsafe/tree-spec-editor@workspace:packages/shell/react"
   dependencies:
     "@signalsafe/tree-spec": "npm:^0.4.7"
     "@signalsafe/tree-spec-editor-core": "npm:^0.2.8"

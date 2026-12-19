@@ -1,25 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { ownerOf, packages, paths, read } from './workspaces.mjs';
 
-const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const git = { win32: String.raw`C:\Program Files\Git\cmd\git.exe` }[process.platform] ?? '/usr/bin/git';
 const compareNames = (left, right) => left.localeCompare(right, 'en');
 const gitFiles = (...args) =>
     execFileSync(git, args, { encoding: 'utf8' }).split('\0').filter(Boolean);
 const runtime = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 const testInputs = [...runtime, 'devDependencies'];
-const packages = new Map();
-for (const entry of readdirSync('packages', { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const dir = entry.name;
-    const pkg = read(`packages/${dir}/package.json`);
-    assert.match(dir, /^[a-z0-9][a-z0-9-]*$/);
-    assert.equal(pkg.name, `@signalsafe/${dir}`);
-    assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[a-z\d-]+(?:\.[a-z\d-]+)*)?$/i);
-    packages.set(pkg.name, { dir, pkg });
-}
-assert(packages.size, 'No package manifests');
 const names = [...packages.keys()].sort(compareNames);
 
 function internal(pkg, groups) {
@@ -34,7 +23,7 @@ function internal(pkg, groups) {
 }
 
 function changed(base) {
-    const all = names.map((name) => packages.get(name).dir);
+    const all = names.map((name) => packages.get(name).slug);
     if (!base || /^0{40}$/.test(base)) return all;
     assert.match(base, /^[a-f\d]{40}$/i, 'Expected a full base commit SHA');
     // --no-renames keeps both sides of a move. NUL delimiters preserve unusual filenames.
@@ -44,18 +33,18 @@ function changed(base) {
     ];
     const affected = new Set();
     for (const path of files) {
-        const [root, dir] = path.split('/');
-        if (root !== 'packages' || !all.includes(dir)) return all;
-        affected.add(dir);
+        const slug = ownerOf(path);
+        if (!slug) return all;
+        affected.add(slug);
     }
     // Examples and showcases consume siblings independently of the library's public contract.
-    const consumers = new Map(names.map((name) => [packages.get(name).dir, new Set()]));
-    function connect(dir, pkg) {
+    const consumers = new Map(names.map((name) => [packages.get(name).slug, new Set()]));
+    function connect(slug, pkg) {
         for (const edge of internal(pkg, testInputs)) {
-            consumers.get(packages.get(edge.name).dir).add(dir);
+            consumers.get(packages.get(edge.name).slug).add(slug);
         }
     }
-    for (const { dir, pkg } of packages.values()) connect(dir, pkg);
+    for (const { slug, pkg } of packages.values()) connect(slug, pkg);
     for (const path of gitFiles(
         'ls-files',
         '-z',
@@ -65,11 +54,14 @@ function changed(base) {
         '--',
         'packages/*/*/package.json',
     )) {
-        if (existsSync(path)) connect(path.split('/')[1], read(path));
+        const owner = ownerOf(path);
+        if (owner && existsSync(path) && path !== paths[owner] + '/package.json') {
+            connect(owner, read(path));
+        }
     }
     // Set iteration visits each newly discovered consumer once, even across test-only cycles.
-    for (const dir of affected) {
-        for (const consumer of consumers.get(dir)) affected.add(consumer);
+    for (const slug of affected) {
+        for (const consumer of consumers.get(slug)) affected.add(consumer);
     }
     return [...affected].sort(compareNames);
 }
@@ -81,16 +73,16 @@ function release(selected) {
         if (ordered.has(name)) return;
         assert(!visiting.has(name), `Release dependency cycle at ${name}`);
         visiting.add(name);
-        const { dir, pkg } = packages.get(name);
+        const { dir, slug, pkg } = packages.get(name);
         const requires = internal(pkg, runtime);
         for (const edge of requires) visit(edge.name);
         visiting.delete(name);
-        const file = `packages/${dir}/release-artifact.json`;
+        const file = `${dir}/release-artifact.json`;
         const seal = existsSync(file) ? read(file) : null;
         ordered.set(name, {
             name,
             version: pkg.version,
-            tag: `${dir}/v${pkg.version}`,
+            tag: `${slug}/v${pkg.version}`,
             requires,
             // Metadata agreement is not verification of the built archive.
             seal: seal && {

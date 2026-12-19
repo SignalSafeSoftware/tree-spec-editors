@@ -4,16 +4,18 @@ This repository groups related packages for coordinated changes and verification
 
 | Package | Imported version | Imported toolchain | Upstream commit |
 | --- | --- | --- | --- |
-| [@signalsafe/tree-spec-editor](packages/tree-spec-editor/) | 0.6.0 | npm@11.21.2 | [`dc31cc65`](https://github.com/SignalSafeSoftware/tree-spec-editor/commit/dc31cc65dc4ff25bd2d2628cd92184ca520848c0) |
-| [@signalsafe/tree-spec-editor-core](packages/tree-spec-editor-core/) | 0.2.8 | yarn@4.19.0 | [`b3844e88`](https://github.com/SignalSafeSoftware/tree-spec-editor-core/commit/b3844e8849f4f6d7e8f8cae1ab01f088820fea6e) |
-| [@signalsafe/tree-spec-editor-react](packages/tree-spec-editor-react/) | 0.4.1 | npm@11.21.2 | [`9d6717c0`](https://github.com/SignalSafeSoftware/tree-spec-editor-react/commit/9d6717c06cea879cb3752db62bbe9584f24c09ec) |
-| [@signalsafe/tree-spec-editor-theme-bootstrap](packages/tree-spec-editor-theme-bootstrap/) | 0.3.22 | npm@11.21.2 | [`9c4851fb`](https://github.com/SignalSafeSoftware/tree-spec-editor-theme-bootstrap/commit/9c4851fb9ffad830aa5a9bfc1093b5e45cb64893) |
+| [@signalsafe/tree-spec-editor](packages/shell/react/) | 0.6.0 | npm@11.21.2 | [`dc31cc65`](https://github.com/SignalSafeSoftware/tree-spec-editor/commit/dc31cc65dc4ff25bd2d2628cd92184ca520848c0) |
+| [@signalsafe/tree-spec-editor-core](packages/core/) | 0.2.8 | yarn@4.19.0 | [`b3844e88`](https://github.com/SignalSafeSoftware/tree-spec-editor-core/commit/b3844e8849f4f6d7e8f8cae1ab01f088820fea6e) |
+| [@signalsafe/tree-spec-editor-react](packages/canvas/react/) | 0.4.1 | npm@11.21.2 | [`9d6717c0`](https://github.com/SignalSafeSoftware/tree-spec-editor-react/commit/9d6717c06cea879cb3752db62bbe9584f24c09ec) |
+| [@signalsafe/tree-spec-editor-theme-bootstrap](packages/theme/bootstrap/) | 0.3.22 | npm@11.21.2 | [`9c4851fb`](https://github.com/SignalSafeSoftware/tree-spec-editor-theme-bootstrap/commit/9c4851fb9ffad830aa5a9bfc1093b5e45cb64893) |
+
+The root workspace list defines the library directories. `node scripts/workspaces.mjs` resolves their stable package names for CI, coverage and consumer checks. Package selection and proposed tags use the npm name without its scope, independent of directory depth. Keep imports on published subpaths and avoid reaching into sibling source trees.
 
 ## Verify changes
 
 Use a full clone. The import commit has every recorded [source commit](upstreams.json) as a parent. The audit checks the original publisher policies from those objects. A shallow checkout cannot supply that evidence.
 
-Use Node 24 and Corepack from this directory. Yarn 4.19.0 installs every library under `packages/*` from the root lockfile. The node-modules linker resolves matching sibling versions locally. Keep registry-compatible ranges in published manifests. Build the prerequisites before running an individual package’s checks.
+Use Node 24 and Corepack from this directory. Yarn 4.19.0 installs every library listed in the root `package.json` from the root lockfile. The node-modules linker resolves matching sibling versions locally. Keep registry-compatible ranges in published manifests. Build the prerequisites before running an individual package’s checks.
 
 ```sh
 corepack enable
@@ -31,7 +33,7 @@ Use a full base commit ID in place of the merge-base expression when no local ma
 
 Run library scripts with `yarn workspace @signalsafe/tree-spec-editor-core typecheck` or from the owning directory with `yarn typecheck`. The root npm audit adapter uses npm 11.21.2 to check every registry version in the Yarn lock, including optional packages for other platforms. It creates its advisory inventory in a temporary directory.
 
-On Node 24, install the standalone registry consumer with `npm ci --prefix packages/tree-spec-editor/showcase --ignore-scripts --engine-strict --strict-peer-deps` before running the gallery suite. The showcase exercises published packages independently of workspace links. Keep the separate React 18 qualification installs outside the workspace.
+On Node 24, install the standalone registry consumer with `npm ci --prefix packages/shell/react/showcase --ignore-scripts --engine-strict --strict-peer-deps` before running the gallery suite. The showcase exercises published packages independently of workspace links. Keep the separate React 18 qualification installs outside the workspace.
 
 The [verification workflow](.github/workflows/ci.yml) builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Main pushes and manual branch runs require a provisioned SonarCloud project, the PACKAGES_SONAR_TOKEN scan secret and a project-specific SONAR_READ_TOKEN with Browse permission. Dispatch verification on a reviewed branch before merging. Pull request runs receive no scan credentials.
 

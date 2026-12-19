@@ -3,7 +3,10 @@
     "private": true,
     "packageManager": "yarn@4.19.0",
     "workspaces": [
-        "packages/*"
+        "packages/canvas/react",
+        "packages/core",
+        "packages/shell/react",
+        "packages/theme/bootstrap"
     ],
     "scripts": {
         "build:workspaces": "yarn workspaces foreach -A -t run build",

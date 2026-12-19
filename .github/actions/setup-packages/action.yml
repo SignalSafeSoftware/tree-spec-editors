@@ -2,7 +2,7 @@ name: Set up package verification
 description: Verify the pinned tools and install the immutable workspace and isolated fixtures
 inputs:
   owner:
-    description: Package directory name, all for full analysis, or empty for the root audit
+    description: Package slug, all for full analysis, or empty for the root audit
     required: false
     default: ''
 runs:
@@ -53,5 +53,5 @@ runs:
           yarn workspaces foreach -R -t --from "@signalsafe/$OWNER" --exclude "@signalsafe/$OWNER" run build
         fi
         if [[ $OWNER == all || $OWNER == tree-spec-editor ]] && [[ $(node -p 'process.versions.node.split(".")[0]') == 24 ]]; then
-          npm ci --prefix packages/tree-spec-editor/showcase --ignore-scripts --strict-peer-deps --engine-strict
+          npm ci --prefix packages/shell/react/showcase --ignore-scripts --strict-peer-deps --engine-strict
         fi
