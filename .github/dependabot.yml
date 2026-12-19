@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: npm
+    groups:
+      react-peers:
+        patterns: [react, react-dom, "@types/react", "@types/react-dom", react-test-renderer, "@types/react-test-renderer"]
+      vitest:
+        patterns: [vitest, "@vitest/*"]
     directories:
       - /packages/tree-spec-editor
       - /packages/tree-spec-editor-core

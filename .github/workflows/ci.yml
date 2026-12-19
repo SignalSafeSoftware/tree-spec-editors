@@ -16,11 +16,11 @@ jobs:
     outputs:
       packages: ${{ steps.select.outputs.packages }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: Verify selection, dependency boundaries and release order
@@ -44,7 +44,7 @@ jobs:
         run: |
           python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
           bash tests/upstream-policies.sh
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-root-${{ github.sha }}
           path: |
@@ -69,10 +69,10 @@ jobs:
       run:
         working-directory: packages/${{ matrix.package }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
       - name: Pin npm
@@ -185,7 +185,7 @@ jobs:
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/candidate"
           cd "$RUNNER_TEMP/candidate"
           find reports -type f -print0 | xargs -0 shasum -a 256 *.tgz revision.txt > SHA256SUMS
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.node == 24
         with:
           name: candidate-${{ matrix.package }}-${{ github.sha }}
@@ -198,17 +198,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: '*-${{ github.sha }}'
           path: ${{ runner.temp }}/archives
@@ -261,7 +261,7 @@ jobs:
           project=$(sed -n 's/^sonar.projectKey=//p' sonar-project.properties)
           python .codex/skills/sonar-code-audit/scripts/verify_sonar.py \
             --project "$project" --branch "$GITHUB_REF_NAME" --default-branch "$DEFAULT_BRANCH" --revision "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && (steps.inventory.outcome == 'success' || steps.inventory.outcome == 'failure')
         with:
           name: sonar-completion-${{ github.run_id }}-${{ github.run_attempt }}
