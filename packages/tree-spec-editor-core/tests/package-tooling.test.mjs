@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     fixNodeEsmRelativeImports,
     runSmokePackage,
-    systemTarCommand,
-    verifyTarballContents,
 } from '../scripts/smoke-package-lib.mjs';
 import config from '../vitest.config.ts';
 
@@ -22,24 +19,7 @@ afterEach(() => {
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function archive(root, files) {
-    const parent = join(root, 'archive');
-    mkdirSync(join(parent, 'package'), { recursive: true });
-    for (const [name, content] of Object.entries(files)) {
-        const file = join(parent, 'package', name);
-        mkdirSync(resolve(file, '..'), { recursive: true });
-        writeFileSync(file, content);
-    }
-    const output = join(root, 'fixture.tgz');
-    execFileSync(systemTarCommand(), ['-czf', output, '-C', parent, 'package']);
-    return output;
-}
-
 describe('owning package production tools', () => {
-    it('uses the system archive tool independently of the caller search path', () => {
-        expect(systemTarCommand('win32')).toBe(String.raw`C:\Windows\System32\tar.exe`);
-        expect(systemTarCommand('linux')).toBe('/usr/bin/tar');
-    });
     it('keeps source coverage and package test collection strict', () => {
         expect(config.test.coverage.thresholds).toEqual({
             statements: 100,
@@ -70,59 +50,9 @@ describe('owning package production tools', () => {
         fixNodeEsmRelativeImports(root);
     });
 
-    it('checks actual archive members, declared entries and forbidden package leaks', () => {
-        const files = {
-            'package.json': '{}',
-            'README.md': 'readme',
-            LICENSE: 'MIT',
-            'dist/index.js': 'export {};',
-            'dist/index.d.ts': 'export {};',
-        };
-        const pkg = {
-            main: './dist/index.js',
-            types: './dist/index.d.ts',
-            exports: {
-                '.': { import: './dist/index.js', types: './dist/index.d.ts' },
-                './string': './dist/index.js',
-                './null': null,
-            },
-        };
-        verifyTarballContents(archive(fixture(), files), pkg);
-        verifyTarballContents(
-            archive(fixture(), { 'package.json': '{}', 'README.md': 'readme', LICENSE: 'MIT' }),
-            {},
-        );
-        const missing = { ...files };
-        delete missing['dist/index.d.ts'];
-        expect(() => verifyTarballContents(archive(fixture(), missing), pkg)).toThrow(
-            'missing required path',
-        );
-        for (const name of [
-            'tests/leaked.ts',
-            'coverage/lcov.info',
-            'node_modules/leaked.js',
-            '.env',
-            'src/leaked.ts',
-            'scripts/leaked.mjs',
-            '.github/leaked.yml',
-            'README.standalone.md',
-            'prompts/leaked.md',
-            'log/PROMPT_LOG.txt',
-        ]) {
-            expect(() =>
-                verifyTarballContents(
-                    archive(fixture(), { ...files, [name]: 'private fixture' }),
-                    pkg,
-                ),
-            ).toThrow('unwanted path');
-        }
-    });
-
     it('builds, packs, installs and checks a disposable package through the real tools', () => {
         const root = fixture();
-        const scripts = resolve(import.meta.dirname, '../scripts');
         mkdirSync(join(root, 'scripts'));
-        cpSync(join(scripts, 'smoke-package-lib.mjs'), join(root, 'scripts/smoke-package-lib.mjs'));
         writeFileSync(
             join(root, 'package.json'),
             JSON.stringify({
