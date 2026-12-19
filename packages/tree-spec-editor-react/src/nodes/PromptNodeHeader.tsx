@@ -10,6 +10,7 @@ import {
     EDITOR_FLEX_SHRINK_0,
     EDITOR_ICON,
     EDITOR_PROMPT_ICON,
+    EDITOR_SR_ONLY,
     EDITOR_MIN_W_0,
     EDITOR_MUTED,
     EDITOR_OVERFLOW_HIDDEN,
@@ -73,7 +74,7 @@ export function PromptNodeHeader({
                     )}
                     <div className={joinClasses(EDITOR_MIN_W_0, EDITOR_FLEX_GROW_1, EDITOR_OVERFLOW_HIDDEN)}>
                         <div className={joinClasses(EDITOR_TEXT_BOLD, EDITOR_TEXT_MD)}>
-                            {node.type === 'prompt' ? <span className={EDITOR_PROMPT_ICON} role="img" aria-label="Prompt" title="Prompt" /> : null}
+                            {node.type === 'prompt' ? <span className={EDITOR_PROMPT_ICON} title="Prompt"><span className={EDITOR_SR_ONLY}>Prompt </span></span> : null}
                             {node.id}
                             {editor.locked ? (
                                 <span

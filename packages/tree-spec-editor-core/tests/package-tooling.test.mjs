@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     fixNodeEsmRelativeImports,
     runSmokePackage,
+    systemTarCommand,
     verifyTarballContents,
 } from '../scripts/smoke-package-lib.mjs';
 import config from '../vitest.config.ts';
@@ -30,11 +31,15 @@ function archive(root, files) {
         writeFileSync(file, content);
     }
     const output = join(root, 'fixture.tgz');
-    execFileSync('tar', ['-czf', output, '-C', parent, 'package']);
+    execFileSync(systemTarCommand(), ['-czf', output, '-C', parent, 'package']);
     return output;
 }
 
 describe('owning package production tools', () => {
+    it('uses the system archive tool independently of the caller search path', () => {
+        expect(systemTarCommand('win32')).toBe(String.raw`C:\Windows\System32\tar.exe`);
+        expect(systemTarCommand('linux')).toBe('/usr/bin/tar');
+    });
     it('keeps source coverage and package test collection strict', () => {
         expect(config.test.coverage.thresholds).toEqual({
             statements: 100,

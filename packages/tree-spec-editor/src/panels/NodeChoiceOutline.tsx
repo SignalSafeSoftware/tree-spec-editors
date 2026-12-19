@@ -4,6 +4,7 @@ import type { EditorNode } from '@signalsafe/tree-spec-editor-core';
 import { EditorIconButton } from '../ui/primitives.js';
 import {
     EDITOR_PROMPT_ICON,
+    EDITOR_SR_ONLY,
     EDITOR_TEXT_TRUNCATE,
     EDITOR_OUTLINE_NODE,
     EDITOR_OUTLINE_ROW,
@@ -82,12 +83,7 @@ export default function NodeChoiceOutline({
                     }}
                 >
                     {node.type === 'prompt' ? (
-                        <span
-                            className={EDITOR_PROMPT_ICON}
-                            role="img"
-                            aria-label="Prompt"
-                            title="Prompt"
-                        />
+                        <span className={EDITOR_PROMPT_ICON} title="Prompt"><span className={EDITOR_SR_ONLY}>Prompt </span></span>
                     ) : null}
                     {node.id}
                 </button>

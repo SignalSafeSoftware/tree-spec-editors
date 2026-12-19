@@ -118,6 +118,7 @@ export function joinClasses(...parts: Array<string | false | null | undefined>):
     return parts.filter(Boolean).join(' ');
 }
 
+export const EDITOR_SR_ONLY = 'graph-editor-sr-only';
 export const EDITOR_PROMPT_ICON = 'graph-editor-icon--prompt';
 
 export const EDITOR_OUTLINE_NODE = 'graph-editor-outline-node';

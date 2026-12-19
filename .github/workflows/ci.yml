@@ -75,39 +75,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
-      - name: Pin npm
-        run: &pin-npm |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl --proto '=https' -fsS --retry 3 https://registry.npmjs.org/npm/-/npm-11.21.2.tgz -o npm.tgz
-          test "$(openssl dgst -sha512 -binary npm.tgz | openssl base64 -A)" = '7HPApk+AflMUavSseL1Pm6CnYqMIHk53x+KmuhqmTDqPkjPMgxIpTPcTqsE91EKNw4gFBJV9fnXiSdGm1DXq9A=='
-          mkdir npm-tool
-          tar -xzf npm.tgz --strip-components=1 -C npm-tool
-          mkdir pinned-bin
-          ln -s "$RUNNER_TEMP/npm-tool/bin/npm-cli.js" pinned-bin/npm
-          ln -s "$RUNNER_TEMP/npm-tool/bin/npx-cli.js" pinned-bin/npx
-          test "$(pinned-bin/npm --version)" = 11.21.2
-          echo "$RUNNER_TEMP/pinned-bin" >> "$GITHUB_PATH"
-      - name: Install frozen dependencies
-        run: &install |
-          owners=("$PWD")
-          if [[ $PWD == "$GITHUB_WORKSPACE" ]]; then owners=(packages/*); fi
-          for owner in "${owners[@]}"; do (
-            cd "$owner"
-            if test -f yarn.lock; then
-              corepack enable
-              yarn install --immutable --mode=skip-build
-            else
-              npm ci --ignore-scripts --engine-strict --strict-peer-deps
-            fi
-            case "${PWD##*/}" in
-              tree-spec-editor)
-                if [[ $(node -p 'process.versions.node.split(".")[0]') == 24 ]]; then
-                  npm ci --prefix showcase --ignore-scripts --strict-peer-deps --engine-strict
-                fi
-                ;;
-            esac
-          ); done
+      - uses: ./.github/actions/setup-packages
+        with:
+          owner: ${{ matrix.package }}
       - name: Audit the complete graph
         run: |
           case "${PWD##*/}" in
@@ -186,6 +156,7 @@ jobs:
               test -s "$RUNNER_TEMP/choice-layout.json"
               test -s "$RUNNER_TEMP/info-layout.json"
               ;;
+            *) exit 1 ;;
           esac
       - name: Package the reviewed build
         if: matrix.node == 24
@@ -202,7 +173,7 @@ jobs:
           git rev-parse HEAD > "$RUNNER_TEMP/candidate/revision.txt"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/candidate"
           cd "$RUNNER_TEMP/candidate"
-          find reports -type f -print0 | xargs -0 shasum -a 256 *.tgz revision.txt > SHA256SUMS
+          find reports -type f -print0 | xargs -0 shasum -a 256 ./*.tgz revision.txt > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.node == 24
         with:
@@ -245,8 +216,9 @@ jobs:
             test "$(cat "$dir/revision.txt")" = "$GITHUB_SHA"
             cp -R "$dir/reports/." "packages/$owner/"
           done
-      - name: Pin npm
-        run: *pin-npm
+      - uses: ./.github/actions/setup-packages
+        with:
+          owner: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'all' || '' }}
       - name: Verify the selected archives together with both React peers
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
@@ -258,9 +230,6 @@ jobs:
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
         run: bash tests/native-inventory.sh
-      - name: Resolve the locked TypeScript imports for analysis
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: *install
       - name: Scan the complete trusted main revision
         id: scan
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -274,6 +243,7 @@ jobs:
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
         env:
           SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
+          SONAR_READ_TOKEN: ${{ secrets.SONAR_READ_TOKEN }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           project=$(sed -n 's/^sonar.projectKey=//p' sonar-project.properties)

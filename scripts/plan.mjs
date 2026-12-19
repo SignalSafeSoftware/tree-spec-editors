@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const git = { win32: String.raw`C:\Program Files\Git\cmd\git.exe` }[process.platform] ?? '/usr/bin/git';
+const compareNames = (left, right) => left.localeCompare(right, 'en');
 const gitFiles = (...args) =>
-    execFileSync('git', args, { encoding: 'utf8' }).split('\0').filter(Boolean);
+    execFileSync(git, args, { encoding: 'utf8' }).split('\0').filter(Boolean);
 const runtime = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 const testInputs = [...runtime, 'devDependencies'];
 const packages = new Map();
@@ -18,7 +20,7 @@ for (const entry of readdirSync('packages', { withFileTypes: true })) {
     packages.set(pkg.name, { dir, pkg });
 }
 assert(packages.size, 'No package manifests');
-const names = [...packages.keys()].sort();
+const names = [...packages.keys()].sort(compareNames);
 
 function internal(pkg, groups) {
     return groups.flatMap((kind) =>
@@ -69,7 +71,7 @@ function changed(base) {
     for (const dir of affected) {
         for (const consumer of consumers.get(dir)) affected.add(consumer);
     }
-    return [...affected].sort();
+    return [...affected].sort(compareNames);
 }
 
 function release(selected) {

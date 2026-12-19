@@ -13,9 +13,9 @@ export type ChoiceDragState = {
 };
 
 export type GraphEditorCanvasContextValue = {
-    outcomeAppearance?: OutcomeAppearanceTable | undefined;
+    outcomeAppearance?: OutcomeAppearanceTable;
     readOnly: boolean;
-    renderNodeDisplay?: ((node: EditorNode) => ReactNode) | undefined;
+    renderNodeDisplay?: (node: EditorNode) => ReactNode;
     onDuplicateNode: (nodeId: string) => void;
     onDeleteNode: (nodeId: string) => void;
     onResizeNode: (nodeId: string, width: number, height: number) => void;
