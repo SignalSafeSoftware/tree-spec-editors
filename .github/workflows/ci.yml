@@ -76,7 +76,18 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Pin npm
-        run: &pin-npm npm install --global --ignore-scripts npm@11.21.2
+        run: &pin-npm |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' -fsS --retry 3 https://registry.npmjs.org/npm/-/npm-11.21.2.tgz -o npm.tgz
+          test "$(openssl dgst -sha512 -binary npm.tgz | openssl base64 -A)" = '7HPApk+AflMUavSseL1Pm6CnYqMIHk53x+KmuhqmTDqPkjPMgxIpTPcTqsE91EKNw4gFBJV9fnXiSdGm1DXq9A=='
+          mkdir npm-tool
+          tar -xzf npm.tgz --strip-components=1 -C npm-tool
+          mkdir pinned-bin
+          ln -s "$RUNNER_TEMP/npm-tool/bin/npm-cli.js" pinned-bin/npm
+          ln -s "$RUNNER_TEMP/npm-tool/bin/npx-cli.js" pinned-bin/npx
+          test "$(pinned-bin/npm --version)" = 11.21.2
+          echo "$RUNNER_TEMP/pinned-bin" >> "$GITHUB_PATH"
       - name: Install frozen dependencies
         run: &install |
           owners=("$PWD")
@@ -162,7 +173,14 @@ jobs:
               node node_modules/playwright/cli.js install --with-deps chromium --only-shell
               mkdir -p "$RUNNER_TEMP/theme-artifacts" "$RUNNER_TEMP/theme-consumer"
               npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/theme-artifacts"
-              npm install --prefix "$RUNNER_TEMP/theme-consumer" --ignore-scripts --strict-peer-deps --no-audit --no-fund "$RUNNER_TEMP"/theme-artifacts/*.tgz
+              (
+                cd "$RUNNER_TEMP/theme-consumer"
+                archive=("$RUNNER_TEMP"/theme-artifacts/*.tgz)
+                echo '{"private":true}' > package.json
+                npm pkg set "dependencies.@signalsafe/tree-spec-editor-theme-bootstrap=file:${archive[0]}"
+                npm install --package-lock-only --ignore-scripts --strict-peer-deps --no-fund
+                npm ci --ignore-scripts --strict-peer-deps --no-fund
+              )
               node scripts/check-choice-header-layout.mjs node_modules/playwright/index.mjs "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/choice-layout.json"
               node scripts/check-info-layout.mjs node_modules/playwright/index.mjs "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/info-layout.json"
               test -s "$RUNNER_TEMP/choice-layout.json"
