@@ -14,7 +14,7 @@ updates:
         patterns: [vitest, "@vitest/*"]
     directories:
       - /
-      - /packages/shell/react/showcase
+      - /packages/editor/react/showcase
     cooldown:
       default-days: 7
     schedule:

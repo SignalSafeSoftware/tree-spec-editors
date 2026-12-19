@@ -5,7 +5,7 @@
     "workspaces": [
         "packages/canvas/react",
         "packages/core",
-        "packages/shell/react",
+        "packages/editor/react",
         "packages/theme/bootstrap"
     ],
     "scripts": {

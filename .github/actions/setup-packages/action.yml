@@ -53,5 +53,5 @@ runs:
           yarn workspaces foreach -R -t --from "@signalsafe/$OWNER" --exclude "@signalsafe/$OWNER" run build
         fi
         if [[ $OWNER == all || $OWNER == tree-spec-editor ]] && [[ $(node -p 'process.versions.node.split(".")[0]') == 24 ]]; then
-          npm ci --prefix packages/shell/react/showcase --ignore-scripts --strict-peer-deps --engine-strict
+          npm ci --prefix packages/editor/react/showcase --ignore-scripts --strict-peer-deps --engine-strict
         fi

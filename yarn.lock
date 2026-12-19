@@ -280,9 +280,9 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@signalsafe/tree-spec-editor@workspace:packages/shell/react":
+"@signalsafe/tree-spec-editor@workspace:packages/editor/react":
   version: 0.0.0-use.local
-  resolution: "@signalsafe/tree-spec-editor@workspace:packages/shell/react"
+  resolution: "@signalsafe/tree-spec-editor@workspace:packages/editor/react"
   dependencies:
     "@signalsafe/tree-spec": "npm:^0.4.7"
     "@signalsafe/tree-spec-editor-core": "npm:^0.2.8"

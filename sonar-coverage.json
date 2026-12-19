@@ -3,8 +3,8 @@
     "coverage/plan.lcov",
     "coverage/audit.lcov",
     "coverage/sonar-policy.xml",
-    "packages/shell/react/coverage/lcov.info",
-    "packages/shell/react/coverage/config.lcov",
+    "packages/editor/react/coverage/lcov.info",
+    "packages/editor/react/coverage/config.lcov",
     "packages/core/coverage/lcov.info",
     "packages/core/coverage/config.lcov",
     "packages/canvas/react/coverage/lcov.info",
@@ -12,9 +12,9 @@
     "packages/theme/bootstrap/coverage.lcov"
   ],
   "nonExecutable": {
-    "packages/shell/react/src/index.ts": "Static named/type re-export barrel, with no executable implementation or expressions. Native V8 reports LF=0; imported module behavior and the installed public root are covered by owning tests.",
-    "packages/shell/react/src/lib/toolbar/defaultToolbarTypes.ts": "Type/interface declarations and one static upstream AUTOSAVE_STATUS re-export; no owned executable implementation. Native V8 reports LF=0.",
-    "packages/shell/react/showcase/public/jsoneditor/jsoneditor.min.js": "Vendored upstream JSONEditor9.10.0 minifieddistribution; not authoredpackagecode. check-build.mjs verifiesbyteidentityagainstthefrozeninstalledvendor. SHA256 66f6d2e34cce842cf44c60e19ba131f34b45bf516c92bd1c67ba9cc9f8d598f0",
+    "packages/editor/react/src/index.ts": "Static named/type re-export barrel, with no executable implementation or expressions. Native V8 reports LF=0; imported module behavior and the installed public root are covered by owning tests.",
+    "packages/editor/react/src/lib/toolbar/defaultToolbarTypes.ts": "Type/interface declarations and one static upstream AUTOSAVE_STATUS re-export; no owned executable implementation. Native V8 reports LF=0.",
+    "packages/editor/react/showcase/public/jsoneditor/jsoneditor.min.js": "Vendored upstream JSONEditor9.10.0 minifieddistribution; not authoredpackagecode. check-build.mjs verifiesbyteidentityagainstthefrozeninstalledvendor. SHA256 66f6d2e34cce842cf44c60e19ba131f34b45bf516c92bd1c67ba9cc9f8d598f0",
     "packages/core/src/index.ts": "Public export-only barrel containing static named re-exports and type exports; no owned executable expressions, functions or statements. Native V8 confirms LF=0; runtime targets and installed public root are covered by owning module and package-boundary tests.",
     "packages/canvas/react/src/index.ts": "Static named/type re-export barrel with no authored executable implementation or expressions. Native V8 reports LF=0; owning modules and installed public exports are tested.",
     "packages/canvas/react/src/contextMenu/types.ts": "Only the CanvasContextMenuState discriminated type alias; no runtime statements or values. Native V8 reports LF=0.",
@@ -22,6 +22,6 @@
     "packages/canvas/react/src/nodes/types.ts": "Only a type-only EditorNode import and PromptNodeData type alias; no runtime implementation. Native V8 reports LF=0."
   },
   "testHarnesses": {
-    "packages/shell/react/showcase/playwright.config.ts": "Genuine Playwrightbrowser-testconfiguration: testmatch/timeout/previewserver and runneroptions; no product or build-helper behavior. Classified under Sonar testownership."
+    "packages/editor/react/showcase/playwright.config.ts": "Genuine Playwrightbrowser-testconfiguration: testmatch/timeout/previewserver and runneroptions; no product or build-helper behavior. Classified under Sonar testownership."
   }
 }
