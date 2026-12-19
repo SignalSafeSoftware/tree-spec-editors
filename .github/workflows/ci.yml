@@ -186,6 +186,8 @@ jobs:
     if: needs.plan.outputs.packages != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      RUN_SONAR: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -218,7 +220,7 @@ jobs:
           done
       - uses: $/.github/actions/setup-packages
         with:
-          owner: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'all' || '' }}
+          owner: ${{ env.RUN_SONAR == 'true' && 'all' || '' }}
       - name: Verify the selected archives together with both React peers
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
@@ -230,9 +232,9 @@ jobs:
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
         run: bash tests/native-inventory.sh
-      - name: Scan the complete trusted main revision
+      - name: Scan the complete trusted branch revision
         id: scan
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: env.RUN_SONAR == 'true'
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         with:
           args: -Dsonar.scm.revision=${{ github.sha }}
@@ -240,7 +242,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
       - name: Require current Sonar inventories and coverage
         id: inventory
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        if: ${{ !cancelled() && env.RUN_SONAR == 'true' && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
         env:
           SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
           SONAR_READ_TOKEN: ${{ secrets.SONAR_READ_TOKEN }}

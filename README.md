@@ -23,7 +23,7 @@ node scripts/plan.mjs release
 
 Use a full base commit ID in place of the merge-base expression when no local main exists. With no base, the planner selects the entire family. It follows direct, transitive, test and example consumers. Shared changes select all packages.
 
-Run the [verification workflow](.github/workflows/ci.yml) commands inside each selected package. Use the pinned package manager and install nested examples from their own locks. A shared root install would change the tested peer versions. The workflow builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Main also requires a provisioned SonarCloud project and the PACKAGES_SONAR_TOKEN secret. Pull requests receive no scan credentials.
+Run the [verification workflow](.github/workflows/ci.yml) commands inside each selected package. Use the pinned package manager and install nested examples from their own locks. A shared root install would change the tested peer versions. The workflow builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Main pushes and manual branch runs require a provisioned SonarCloud project, the PACKAGES_SONAR_TOKEN scan secret and a project-specific SONAR_READ_TOKEN with Browse permission. Dispatch verification on a reviewed branch before merging. Pull request runs receive no scan credentials.
 
 ## Coordinate releases
 
