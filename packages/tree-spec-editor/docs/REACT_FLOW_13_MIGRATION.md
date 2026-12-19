@@ -1,0 +1,62 @@
+# React Flow 13 migration
+
+Tree Editor 0.6.0 is published. Its canvas runtime dependency is
+`@signalsafe/tree-spec-editor-react` `^0.4.1`; the maintained flow peer is
+`@xyflow/react` `^13.1.0`. The peer identity change is deliberately breaking.
+React 18 and React 19 remain supported. Panel props, canvas callbacks and graph
+serialization retain their existing contracts.
+
+Replace the application's `reactflow` dependency with `@xyflow/react`, and replace
+`import 'reactflow/dist/style.css'` with
+`import '@xyflow/react/style.css'`. Migrate direct React Flow imports using
+the maintained [v12](https://reactflow.dev/learn/troubleshooting/migrate-to-v12)
+and [v13](https://reactflow.dev/learn/troubleshooting/migrate-to-v13) guides.
+In particular, `ReactFlow` is a named export. Do not install both identities to
+retain the old declarations or introduce a global `JSX` namespace shim.
+
+## Published library qualification
+
+Canvas 0.4.1 is published and its served archive matches the approved SHA256 seal. Tree Editor now uses ordinary registry dependencies in both its runtime declaration and development cohort; the generated lock records normal registry integrity. Historical local candidate archives remain immutable evidence, but do not replace the registry canvas in the final consumer check. No forced peers, dependency aliases or relative-file runtime declarations are introduced.
+
+`npm run smoke:package` builds and packs the owning editor, then normally installs
+that exact archive and its declared registry Canvas dependency into a disposable consumer.
+It uses strict peer resolution, audits the complete resolved graph, checks runtime
+exports and compiles every shipped declaration plus actual public canvas, panel
+and orchestration-hook contracts with `exactOptionalPropertyTypes: true` and
+`skipLibCheck: false`. The same packed bytes run through React
+18.0.0 (the advertised minimum) and 19.3.1 with TypeScript 5.9.3 and 7.0.2. The
+React 18.3.1 source CI cohort repeats the smoke check in an isolated checkout;
+the main source cohort uses React 19. The library's own TypeScript
+configuration also checks dependency declarations. A regression fixture proves
+that an upstream declaration relying on the removed global `JSX` namespace fails
+the real installed-consumer check. All 35 Tree Editor declarations remain in
+this gate, including declarations not re-exported by the root.
+
+## Public declarations and the private renderer
+
+Canvas exposes TreeSpec domain and React contracts through its package root. Its
+normal build packages the complete compiler-resolved public declaration closure;
+private renderer declarations are not part of that published type boundary.
+Tree Editor retains all of its own declarations. The consumer gate checks every
+actually shipped declaration, not a handpicked list of imports. Authored runtime
+source and its native coverage remain fully owned and tested.
+
+The public Canvas, panel and hook JSX is checked under both strict compiler
+cohorts above. Actual named React Flow components, provider behavior and canvas
+interactions remain exercised by runtime/browser checks. They are distinct from
+promising that the renderer's own exported TypeScript API supports every host
+compiler flag.
+
+Direct imports of raw `@xyflow/react` types still encounter an upstream
+[`exactOptionalPropertyTypes` incompatibility](https://github.com/xyflow/xyflow/issues/6038)
+with `skipLibCheck: false`. This migration does not fix those upstream types or
+advertise that combination for raw Flow consumers. Applications using the public
+TreeSpec Canvas/Editor boundary keep their strict flags. Do not patch
+`node_modules`, add namespace shims, weaken the host compiler, or remove reachable
+public declarations to conceal an exposed dependency contract.
+
+The private showcase consumes the published registry cohort through its own normal
+dependencies. Its exact downstream artifact provenance belongs under `showcase/`,
+which is excluded from the published package. Library qualification is separate
+from complete gallery, Sonar and default-branch qualification. No source archive
+or successful local check publishes a package.

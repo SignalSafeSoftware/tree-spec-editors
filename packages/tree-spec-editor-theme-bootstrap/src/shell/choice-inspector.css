@@ -1,0 +1,83 @@
+/**
+ * Choices inspector panel row layout (Type/Outcome fields + move/delete actions).
+ */
+
+.graph-editor-choice-inspector-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: var(--editor-field-gap, 0.75rem);
+}
+
+/* Allow fields and actions to take separate rows before values collapse. */
+.graph-editor-choice-inspector-header > .graph-editor-flex {
+    flex: 1 1 16rem;
+    flex-wrap: wrap;
+}
+
+.graph-editor-choice-inspector-header .graph-editor-field {
+    flex: 1 1 9rem;
+}
+
+.graph-editor-choice-inspector-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+    align-self: center;
+    min-height: 2rem;
+    --graph-editor-icon-size: 1rem;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.graph-editor-choice-toggle {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.25rem 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.graph-editor-choice-toggle::before {
+    content: "\25B8";
+    transition: transform 0.15s ease;
+}
+
+.graph-editor-choice-toggle[aria-expanded="true"]::before {
+    transform: rotate(90deg);
+}
+
+/* Match the shared inspector body inset at every panel width. */
+.graph-editor-list__item--choice-inspector {
+    padding: min(var(--editor-panel-padding, 0.75rem), 5%);
+}
+
+.graph-editor-choice-toggle > .graph-editor-text--truncate {flex:1;}
+
+.graph-editor-inspector--selection > :first-child {
+    margin-top: 0;
+}
+
+/* Selection inspectors contain fields rather than selectable list cards. */
+.graph-editor-inspector--selection .graph-editor-field-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--editor-field-gap, 0.75rem);
+}
+.graph-editor-inspector--selection .graph-editor-field-stack > * {
+    margin-block: 0;
+}
+.graph-editor-inspector--selection .graph-editor-field-stack .graph-editor-field__label {
+    margin-block: 0 var(--editor-label-gap, 0.25rem);
+}
+.graph-editor-inspector--selection .graph-editor-choice-inspector-header > .graph-editor-flex {
+    gap: var(--editor-field-gap, 0.75rem);
+}
