@@ -5,6 +5,11 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+    inputs:
+      package:
+        description: Optional package slug for an independent rehearsal. All checks still run.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -233,7 +238,7 @@ jobs:
         run: |
           yarn dedupe --check
           yarn npm audit --all --recursive
-          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/audit-dependencies.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/audit-dependencies.test.mjs tests/rehearse.test.mjs
           npm run audit:dependencies
       - name: Verify the selected archives together with both React peers
         env:
@@ -246,6 +251,18 @@ jobs:
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
         run: bash tests/native-inventory.sh
+      - name: Rehearse independent releases without publishing
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+          TARGET: ${{ inputs.package }}
+        shell: bash
+        run: bash tests/rehearse-release.sh "$RUNNER_TEMP/candidates" "$TARGET" | tee coverage/rehearsal.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: coverage/rehearsal.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Scan the complete trusted branch revision
         id: scan
         if: env.RUN_SONAR == 'true'
