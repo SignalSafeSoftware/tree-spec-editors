@@ -159,7 +159,7 @@ Pass `contextualZoom={false}` to disable automatic viewport fitting.
 
 Published runtime code requires Node.js **>=22.12.0** (`engines.node`). The development DOM harness requires Node **22.22.2+** or **24.15.0+**; use a current patch of either CI line. CI runs checks, tests, and smoke on Node **22** and **24**; publish uses Node **24**.
 
-Use the declared npm version and frozen lockfile. Builds and type checks resolve `@signalsafe/*` from installed packages so the standalone repository verifies the same declarations as consumers.
+In the editors monorepo, run `yarn install --immutable --mode=skip-build` and `yarn build:workspaces` from the root. This builds the linked editor core before the canvas. Run the remaining checks from this package directory.
 
 React component and hook tests use React Testing Library with a real jsdom DOM.
 Interactions dispatch DOM events, rerenders retain component state, and cleanup
@@ -168,12 +168,11 @@ their types and the DOM test tools form one dependency update group; the package
 continues to accept React 18 and 19 as host-owned peers.
 
 ```bash
-npm ci --ignore-scripts --engine-strict
-npm run build
-npm run test:coverage
-npm run typecheck
-npm run docs:check
-npm run smoke:package
+yarn test:coverage
+yarn typecheck
+yarn exec playwright install chromium
+yarn docs:check
+yarn smoke:package
 ```
 
 Coverage requires 100% per file for runtime code, authored smoke/release tools and the documentation preview. The coverage command also measures the executable Vitest configuration with Node's native runner. Required CI adds the independently covered shared Python verifier and reconciles all eligible sources with native reports, exact-revision Sonar findings, raw coverage counters and dependency risks. Missing analysis or unknown evidence fails package completion.

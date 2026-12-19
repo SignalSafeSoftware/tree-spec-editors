@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { createServer } from "vite";
+import { parse } from "yaml";
 import { chromium } from "playwright";
 import { getImageDependencyInputs } from "./image-dependencies.mjs";
 
@@ -9,7 +10,7 @@ const require = createRequire(import.meta.url);
 const demoRoot = new URL("./", import.meta.url);
 const outputPath = new URL("../tree-spec-example-flow.svg", import.meta.url);
 const demoStylesPath = new URL("./editor-demo.css", import.meta.url);
-const distributionRoot = new URL("../../dist/", demoRoot);
+const packagesRoot = new URL("../../../", demoRoot);
 const reactFlowStylesPath = require.resolve("@xyflow/react/style.css");
 const checkOnly = process.argv.includes("--check");
 
@@ -57,7 +58,14 @@ async function listJavaScriptFiles(directoryUrl) {
 }
 
 async function getSourceFingerprint() {
-    const distributionFiles = await listJavaScriptFiles(distributionRoot);
+    const [renderer, core, lockfile] = await Promise.all([
+        readFile(new URL("../../package.json", demoRoot), "utf8").then(JSON.parse),
+        readFile(new URL("tree-spec-editor-core/package.json", packagesRoot), "utf8").then(JSON.parse),
+        readFile(new URL("../yarn.lock", packagesRoot), "utf8").then(parse),
+    ]);
+    const distributionFiles = await Promise.all(["tree-spec-editor-react", "tree-spec-editor-core"].map(
+        (name) => listJavaScriptFiles(new URL(name + "/dist/", packagesRoot)),
+    ));
     const inputs = [
         { id: "docs/demo/editor-demo.css", path: demoStylesPath },
         { id: "docs/demo/generate-doc-images.mjs", path: new URL("./generate-doc-images.mjs", demoRoot) },
@@ -66,14 +74,13 @@ async function getSourceFingerprint() {
         { id: "docs/demo/treeSpecExample.mjs", path: new URL("./treeSpecExample.mjs", demoRoot) },
         { id: "node_modules/@xyflow/react/dist/style.css", path: reactFlowStylesPath },
         { id: "docs/demo/image-dependencies.mjs", path: new URL("./image-dependencies.mjs", demoRoot) },
-        ...distributionFiles.map((path) => ({
-            id: `dist/${path.pathname.slice(distributionRoot.pathname.length)}`,
+        ...distributionFiles.flat().map((path) => ({
+            id: path.pathname.slice(packagesRoot.pathname.length),
             path,
         })),
     ].sort((left, right) => left.id.localeCompare(right.id));
     const hash = createHash("sha256");
-    const lockfile = JSON.parse(await readFile(new URL("../../package-lock.json", demoRoot), "utf8"));
-    hash.update(JSON.stringify(getImageDependencyInputs(lockfile)));
+    hash.update(JSON.stringify(getImageDependencyInputs(lockfile, renderer, core)));
     hash.update("\0");
 
     const contents = await Promise.all(inputs.map((input) => readFile(input.path)));

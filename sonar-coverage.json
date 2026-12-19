@@ -1,6 +1,7 @@
 {
   "reports": [
     "coverage/plan.lcov",
+    "coverage/audit.lcov",
     "coverage/sonar-policy.xml",
     "packages/tree-spec-editor/coverage/lcov.info",
     "packages/tree-spec-editor/coverage/config.lcov",

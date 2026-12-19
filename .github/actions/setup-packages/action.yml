@@ -1,8 +1,8 @@
 name: Set up package verification
-description: Verify the npm tool archive and install the requested frozen dependency graphs
+description: Verify the pinned tools and install the immutable workspace and isolated fixtures
 inputs:
   owner:
-    description: Package directory name, all for full analysis, or empty for consumer tooling only
+    description: Package directory name, all for full analysis, or empty for the root audit
     required: false
     default: ''
 runs:
@@ -25,23 +25,33 @@ runs:
           ln -sfn "$RUNNER_TEMP/npm-tool/bin/$cli-cli.js" "$bin/$cli"
         done
         test "$(npm --version)" = 11.21.2
-    - name: Install frozen dependencies
-      if: inputs.owner != ''
+    - name: Install the locked workspace and prepare local dependencies
       shell: bash
       env:
         OWNER: ${{ inputs.owner }}
       run: |
-        owners=("packages/$OWNER")
-        if [[ $OWNER == all ]]; then owners=(packages/*); fi
-        for owner in "${owners[@]}"; do (
-          cd "$owner"
-          if test -f yarn.lock; then
-            corepack enable
-            yarn install --immutable --mode=skip-build
-          else
-            npm ci --ignore-scripts --engine-strict --strict-peer-deps
-          fi
-          if [[ $PWD == */tree-spec-editor && $(node -p 'process.versions.node.split(".")[0]') == 24 ]]; then
-            npm ci --prefix showcase --ignore-scripts --strict-peer-deps --engine-strict
-          fi
-        ); done
+        set -euo pipefail
+        corepack enable
+        test "$(yarn --version)" = 4.19.0
+        yarn install --immutable --mode=skip-build
+        # Validate the installed graph for this Node matrix entry, including dev tools.
+        query=('[engines]')
+        if [[ -n $OWNER && $OWNER != all ]]; then
+          query=(':scope, :scope [engines]' --workspace="@signalsafe/$OWNER")
+        fi
+        npm query "${query[@]}" | node -e '
+          const assert = require("node:assert/strict");
+          const packages = JSON.parse(require("node:fs").readFileSync(0));
+          assert.ok(packages.length, "No installed packages found");
+          for (const {name, version, engines} of packages) {
+            if (engines?.node) assert.ok(require("semver").satisfies(process.version, engines.node),
+              `${name}@${version} requires Node ${engines.node}, found ${process.version}`);
+          }'
+        if [[ $OWNER == all ]]; then
+          yarn build:workspaces
+        elif [[ -n $OWNER ]]; then
+          yarn workspaces foreach -R -t --from "@signalsafe/$OWNER" --exclude "@signalsafe/$OWNER" run build
+        fi
+        if [[ $OWNER == all || $OWNER == tree-spec-editor ]] && [[ $(node -p 'process.versions.node.split(".")[0]') == 24 ]]; then
+          npm ci --prefix packages/tree-spec-editor/showcase --ignore-scripts --strict-peer-deps --engine-strict
+        fi

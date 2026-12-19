@@ -1,0 +1,16 @@
+{
+    "name": "@signalsafe/tree-spec-editors",
+    "private": true,
+    "packageManager": "yarn@4.19.0",
+    "workspaces": [
+        "packages/*"
+    ],
+    "scripts": {
+        "build:workspaces": "yarn workspaces foreach -A -t run build",
+        "audit:dependencies": "node scripts/audit-dependencies.mjs"
+    },
+    "devDependencies": {
+        "semver": "7.8.6",
+        "yaml": "^2.8.2"
+    }
+}

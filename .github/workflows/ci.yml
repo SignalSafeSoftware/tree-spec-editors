@@ -78,24 +78,21 @@ jobs:
       - uses: $/.github/actions/setup-packages
         with:
           owner: ${{ matrix.package }}
-      - name: Audit the complete graph
-        run: |
-          case "${PWD##*/}" in
-            tree-spec-editor-react|tree-spec-editor-theme-bootstrap) npm audit --package-lock-only --ignore-scripts --include=dev --include=optional --include=peer --audit-level=info ;;
-            *) npm run audit:dependencies ;;
-          esac
+      - name: Audit the isolated showcase
+        if: matrix.package == 'tree-spec-editor'
+        run: npm audit --prefix showcase --package-lock-only --ignore-scripts --include=dev --include=optional --include=peer --audit-level=info
       - name: Check, build and test
         run: |
           if [[ $PWD == */tree-spec-editor-theme-bootstrap ]]; then
-            npm run publish:dry-run
+            yarn run publish:dry-run
           else
-            npm run lint
-            npm run build
+            yarn run lint
+            yarn run build
           fi
           if [[ $PWD == */tree-spec-editor && ${{ matrix.node }} == 22 ]]; then export LIBRARY_TESTS_ONLY=1; fi
-          npm run test:coverage
+          yarn run test:coverage
       - name: Verify the packed public interface
-        run: npm run smoke:package
+        run: yarn run smoke:package
       - name: Qualify the isolated React 18 cohort
         if: matrix.package == 'tree-spec-editor' || matrix.package == 'tree-spec-editor-react'
         env:
@@ -138,11 +135,11 @@ jobs:
               npm --prefix showcase test
               ;;
             tree-spec-editor-react)
-              node node_modules/playwright/cli.js install --with-deps chromium
-              npm run docs:check
+              yarn exec playwright install --with-deps chromium
+              yarn run docs:check
               ;;
             tree-spec-editor-theme-bootstrap)
-              node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+              yarn exec playwright install --with-deps chromium --only-shell
               mkdir -p "$RUNNER_TEMP/theme-artifacts" "$RUNNER_TEMP/theme-consumer"
               npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/theme-artifacts"
               (
@@ -153,8 +150,9 @@ jobs:
                 npm install --package-lock-only --ignore-scripts --strict-peer-deps --no-fund
                 npm ci --ignore-scripts --strict-peer-deps --no-fund
               )
-              node scripts/check-choice-header-layout.mjs node_modules/playwright/index.mjs "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/choice-layout.json"
-              node scripts/check-info-layout.mjs node_modules/playwright/index.mjs "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/info-layout.json"
+              playwright=$(node --input-type=module -e "import {fileURLToPath} from 'node:url'; console.log(fileURLToPath(import.meta.resolve('playwright')))")
+              node scripts/check-choice-header-layout.mjs "$playwright" "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/choice-layout.json"
+              node scripts/check-info-layout.mjs "$playwright" "$RUNNER_TEMP/theme-consumer/node_modules/@signalsafe/tree-spec-editor-theme-bootstrap" "$RUNNER_TEMP/info-layout.json"
               test -s "$RUNNER_TEMP/choice-layout.json"
               test -s "$RUNNER_TEMP/info-layout.json"
               ;;
@@ -223,6 +221,12 @@ jobs:
       - uses: $/.github/actions/setup-packages
         with:
           owner: ${{ env.RUN_SONAR == 'true' && 'all' || '' }}
+      - name: Audit the workspace and verify the complete cross-platform lock inventory
+        run: |
+          yarn dedupe --check
+          yarn npm audit --all --recursive
+          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/audit-dependencies.test.mjs
+          npm run audit:dependencies
       - name: Verify the selected archives together with both React peers
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}

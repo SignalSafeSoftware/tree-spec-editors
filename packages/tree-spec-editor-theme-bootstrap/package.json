@@ -42,7 +42,6 @@
         "bootstrap",
         "signalsafe"
     ],
-    "packageManager": "npm@11.21.2",
     "devDependencies": {
         "playwright": "1.66.0"
     }

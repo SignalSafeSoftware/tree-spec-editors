@@ -1,6 +1,8 @@
 # TreeSpec Editors development
 
-Apply the package-specific AGENTS.md in each affected directory. Preserve the package owner, explicit exports, native lockfile, independent version and consumer contracts. Keep TreeSpec and TreeSpec Assessment external. Do not add alias wrappers or install a second copy of a sibling to work around peer errors.
+Apply the package-specific AGENTS.md in each affected directory. Preserve the package owner, explicit exports, independent version and consumer contracts. Keep TreeSpec and TreeSpec Assessment external. Do not add alias wrappers or install a second copy of a sibling to work around peer errors.
+
+Use the root Yarn 4 workspace and immutable lockfile for library development. Keep nested npm consumers isolated as documented in the README. Run the full lock audit from the root.
 
 Use the verification workflow and README in this root. Test changed owners and their consumers. Preserve complete family checks on main. Never push, create a tag, transfer a trusted publisher or publish without explicit authorization. Original release guides describe the standalone repositories. This checkout is verification-only.
 

@@ -47,9 +47,9 @@ function directoryEntry(name: string, kind: 'file' | 'directory' | 'other' = 'fi
 
 function readFixture(path: URL | string) {
     const filename = String(path);
-    return filename.endsWith('/package-lock.json')
-        ? JSON.stringify({ packages: { '': {} } })
-        : filename;
+    if (filename.endsWith('/yarn.lock')) return JSON.stringify({ 'canvas@workspace:packages/tree-spec-editor-react': {} });
+    if (filename.endsWith('/package.json')) return JSON.stringify({ name: 'canvas' });
+    return filename;
 }
 
 async function generateImage() {
@@ -82,9 +82,7 @@ describe('documentation image generator', () => {
         const pending = new Map<string, (content: string) => void>();
         fixtures.readFile.mockImplementation((path: URL | string) => {
             const filename = String(path);
-            if (filename.endsWith('/package-lock.json')) {
-                return Promise.resolve(JSON.stringify({ packages: { '': {} } }));
-            }
+            if (readFixture(path) !== filename) return Promise.resolve(readFixture(path));
             // Later stylesheet reads use the same fixture bytes after hashing.
             if (pending.has(filename)) {
                 return Promise.resolve(filename);
@@ -93,7 +91,7 @@ describe('documentation image generator', () => {
         });
 
         const generation = import('../docs/demo/generate-doc-images.mjs');
-        await vi.waitFor(() => expect(pending.size).toBe(9));
+        await vi.waitFor(() => expect(pending.size).toBe(11));
         const entries = [...pending.entries()];
         for (const [filename, resolve] of entries.toReversed()) {
             resolve(filename);
@@ -107,7 +105,7 @@ describe('documentation image generator', () => {
             if (filename.includes('/node_modules/')) {
                 id = 'node_modules/@xyflow/react/dist/style.css';
             } else if (filename.includes('/dist/')) {
-                id = `dist/${filename.split('/dist/')[1]}`;
+                id = filename.split('/packages/')[1];
             }
             return { id, filename };
         }).sort((left, right) => left.id.localeCompare(right.id));
@@ -204,9 +202,7 @@ describe('documentation image generator', () => {
         const failure = new Error('unreadable fingerprint input');
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         fixtures.readFile.mockImplementation(async (path: URL | string) => {
-            if (String(path).endsWith('/package-lock.json')) {
-                return JSON.stringify({ packages: { '': {} } });
-            }
+            if (readFixture(path) !== String(path)) return readFixture(path);
             throw failure;
         });
 

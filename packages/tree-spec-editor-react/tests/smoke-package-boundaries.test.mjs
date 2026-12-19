@@ -6,8 +6,9 @@ import {
     rmSync,
     writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const command = vi.hoisted(() => vi.fn());
@@ -134,7 +135,7 @@ describe('package smoke command boundaries', () => {
 
     it('rejects an invalid unexported shipped declaration with the actual strict compiler', async () => {
         const { execFileSync } = await vi.importActual('node:child_process');
-        const compiler = new URL('../node_modules/typescript/bin/tsc', import.meta.url);
+        const compiler = join(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), 'bin/tsc');
         const previous = command.getMockImplementation();
         command.mockImplementation((executable, args, options) => {
             const result = previous(executable, args, options);
@@ -147,7 +148,7 @@ describe('package smoke command boundaries', () => {
             }
             if (args[0]?.endsWith('typescript/bin/tsc')) {
                 try {
-                    execFileSync(process.execPath, [compiler.pathname, '-p', 'tsconfig.json'], { cwd: options.cwd, encoding: 'utf8', stdio: 'pipe' });
+                    execFileSync(process.execPath, [compiler, '-p', 'tsconfig.json'], { cwd: options.cwd, encoding: 'utf8', stdio: 'pipe' });
                 } catch (error) {
                     throw new Error(error.stdout);
                 }

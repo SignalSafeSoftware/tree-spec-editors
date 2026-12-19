@@ -13,10 +13,7 @@ updates:
       vitest:
         patterns: [vitest, "@vitest/*"]
     directories:
-      - /packages/tree-spec-editor
-      - /packages/tree-spec-editor-core
-      - /packages/tree-spec-editor-react
-      - /packages/tree-spec-editor-theme-bootstrap
+      - /
       - /packages/tree-spec-editor/showcase
     cooldown:
       default-days: 7

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -30,7 +31,8 @@ export function packagePublicDeclarations(packageRoot) {
             },
             files: entries.map(entry => path.resolve(root, entry)),
         }));
-        const compiler = path.join(root, 'node_modules/typescript/bin/tsc');
+        const manifest = createRequire(path.join(root, 'package.json')).resolve('typescript/package.json');
+        const compiler = path.join(path.dirname(manifest), 'bin/tsc');
         const compile = args => execFileSync(process.execPath, [compiler, '-p', config, ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
         // Validate the actual public boundary before removing any emitted declarations.
         compile([]);

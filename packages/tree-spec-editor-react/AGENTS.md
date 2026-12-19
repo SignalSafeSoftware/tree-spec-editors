@@ -10,7 +10,7 @@
 
 ## Quality gates
 
-Run `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test:coverage`, `npm run docs:check` and `npm run smoke:package` on Node 22 and 24. Coverage includes runtime, authored smoke/release tools, the documentation preview and native executable configuration. The shared Python verifier has its own isolated 100% branch-coverage report; required CI reconciles every eligible tracked source with its native report and exact-revision Sonar evidence. Update the pinned version assertion in `tests/package-metadata.test.ts` when bumping.
+After building the linked editor core, run `yarn lint`, `yarn typecheck`, `yarn build`, `yarn test:coverage`, `yarn docs:check` and `yarn smoke:package` on Node 22 and 24. Coverage includes runtime, authored smoke/release tools, the documentation preview and native executable configuration. The shared Python verifier has its own isolated 100% branch-coverage report; required CI reconciles every eligible tracked source with its native report and exact-revision Sonar evidence. Update the pinned version assertion in `tests/package-metadata.test.ts` when bumping.
 
 ## Releases
 

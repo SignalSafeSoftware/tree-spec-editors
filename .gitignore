@@ -4,3 +4,4 @@ __pycache__/
 coverage/
 artifacts/
 .DS_Store
+/.yarn/install-state.gz

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { packagePublicDeclarations } from '../scripts/public-declarations.mjs';
 
@@ -27,7 +28,7 @@ function fixture() {
         'node_modules/external-types/index.d.ts': 'export interface External { id: string }',
     };
     for (const [file, content] of Object.entries(files)) { mkdirSync(resolve(root, file, '..'), { recursive: true }); writeFileSync(join(root, file), content); }
-    symlinkSync(resolve(import.meta.dirname, '../node_modules/typescript'), join(root, 'node_modules/typescript'), 'dir');
+    symlinkSync(dirname(createRequire(import.meta.url).resolve('typescript/package.json')), join(root, 'node_modules/typescript'), 'dir');
     return { root, files };
 }
 

@@ -102,11 +102,9 @@ React DOM tests use the supported Testing Library APIs and real DOM events; the 
 
 Requires Node.js **>=22.12.0** (`engines.node`). CI runs checks, tests, and smoke on Node **22** and **24**; publish uses Node **24**. Node 20 is no longer supported (GitHub Actions Node 20 deprecation).
 
-`yarn build` uses `tsconfig.build.json` and resolves `@signalsafe/*` from `node_modules`. Ecosystem sibling `paths` in `tsconfig.json` apply to local typecheck/tests only.
+In the editors monorepo, run `yarn install --immutable --mode=skip-build` and `yarn build:workspaces` from the root. Run these checks from this package directory. Install the [showcase](showcase/README.md) separately for Node 24 coverage.
 
 ```bash
-yarn install
-yarn build
 yarn test
 yarn typecheck
 ```
