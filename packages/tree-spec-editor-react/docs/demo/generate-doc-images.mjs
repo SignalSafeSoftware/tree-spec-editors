@@ -42,7 +42,7 @@ async function listJavaScriptFiles(directoryUrl) {
     const entries = await readdir(directoryUrl, { withFileTypes: true });
     const nestedFiles = await Promise.all(
         entries
-            .sort((left, right) => left.name.localeCompare(right.name))
+            .toSorted((left, right) => left.name.localeCompare(right.name))
             .map(async (entry) => {
                 const entryUrl = new URL(entry.name, directoryUrl);
                 if (entry.isDirectory()) {

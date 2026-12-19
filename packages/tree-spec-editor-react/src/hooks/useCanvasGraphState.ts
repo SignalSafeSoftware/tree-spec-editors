@@ -29,7 +29,7 @@ import { NODE_DRAG_HANDLE_SELECTOR } from '../canvas/constants.js';
 import type { PromptNodeData } from '../nodes/types.js';
 
 export type UseCanvasGraphStateOptions = {
-    outcomeAppearance?: OutcomeAppearanceTable | undefined;
+    outcomeAppearance?: OutcomeAppearanceTable;
     getChoiceOutcome?: (nodeId: string, choiceId: string) => string | undefined;
     tree: EditorTree;
     onChange: (next: EditorTree) => void;

@@ -26,7 +26,7 @@ jobs:
       - name: Verify selection, dependency boundaries and release order
         run: |
           mkdir -p coverage
-          node --experimental-test-coverage --test-coverage-include=scripts/plan.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=lcov --test-reporter-destination=coverage/plan.lcov --test scripts/plan.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/plan.mjs --test-coverage-include=scripts/package-archive.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=lcov --test-reporter-destination=coverage/plan.lcov --test scripts/plan.test.mjs tests/package-archive.test.mjs
           node scripts/plan.mjs release | tee coverage/release-plan.json
           git rev-parse HEAD > coverage/revision.txt
           test "$(cat coverage/revision.txt)" = "$GITHUB_SHA"
@@ -101,8 +101,10 @@ jobs:
         env:
           LIBRARY_TESTS_ONLY: '1'
         run: |
-          cohort="$RUNNER_TEMP/tree-editor-react18"
-          mkdir "$cohort"
+          cohortRoot="$RUNNER_TEMP/tree-editor-react18"
+          cohort="$cohortRoot/packages/${PWD##*/}"
+          mkdir -p "$cohort" "$cohortRoot/scripts"
+          cp "$GITHUB_WORKSPACE/scripts/package-archive.mjs" "$cohortRoot/scripts/"
           # Resolve the isolated React 18 tree without the React 19 lockfile.
           git archive HEAD -- . ':(exclude)package-lock.json' | tar -x -C "$cohort"
           node --input-type=module - "$cohort/package.json" <<'JAVASCRIPT'
@@ -235,7 +237,7 @@ jobs:
       - name: Scan the complete trusted branch revision
         id: scan
         if: env.RUN_SONAR == 'true'
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         with:
           args: -Dsonar.scm.revision=${{ github.sha }}
         env:
