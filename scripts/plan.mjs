@@ -67,6 +67,10 @@ function changed(base) {
 }
 
 function release(selected) {
+    // CVE-2026-138148: these line terminators evade globstar exclusions in picomatch 4.0.7.
+    // Check the entire checkout before the build matrix, even for a single package.
+    const files = gitFiles('ls-files', '-z', '--cached', '--others', '--exclude-standard');
+    assert(!files.some((file) => /[\r\n\u2028\u2029]/u.test(file)), 'Line terminator in repository path');
     const ordered = new Map();
     const visiting = new Set();
     function visit(name) {

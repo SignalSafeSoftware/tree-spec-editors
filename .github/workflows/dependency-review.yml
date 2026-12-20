@@ -27,10 +27,8 @@ jobs:
                   fail-on-scopes: runtime, development, unknown
                   license-check: false
 
-            # Private staging lacks the paid dependency comparison API. Scan every
-            # resolved graph against a local database and review Actions separately.
+            # Keep complete lockfile and workflow checks alongside any pull request comparison.
             - name: Audit all npm and Yarn lockfiles
-              if: github.event.repository.private
               shell: bash
               run: |
                   set -euo pipefail
@@ -45,7 +43,6 @@ jobs:
                   "$RUNNER_TEMP/osv-scanner" scan source --offline --download-offline-databases "${locks[@]/#/--lockfile=}"
 
             - name: Check workflow dependencies against GitHub advisories
-              if: github.event.repository.private
               uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
               with:
                   version: v1.33.1

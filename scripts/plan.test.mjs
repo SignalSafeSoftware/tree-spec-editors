@@ -10,7 +10,7 @@ function plan(cwd, ...args) {
     return JSON.parse(execFileSync(process.execPath, [script, ...args], { cwd, stdio: 'pipe' }));
 }
 
-function fixture(t) {
+function fixture(t, moveSource = 'packages/base/move me') {
     const cwd = mkdtempSync(join(tmpdir(), 'package-plan-'));
     t.after(() => rmSync(cwd, { force: true, recursive: true }));
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -36,7 +36,7 @@ function fixture(t) {
     pkg('theme');
     write('packages/app/example/package.json', { dependencies: { '@signalsafe/theme': '*' } });
     write('packages/README.md', 'shared');
-    write('packages/base/a\nb', 'move me');
+    write(moveSource, 'move me');
     git('add', '.');
     const base = git('write-tree');
     return { cwd, pkg, write, git, register, changed: () => plan(cwd, 'changed', base) };
@@ -75,10 +75,22 @@ test('deleting the nested manifest retains its owner without reading the removed
 });
 
 test('staged moves retain both package owners even with newlines in filenames', (t) => {
-    const { changed, cwd, git } = fixture(t);
-    renameSync(join(cwd, 'packages/base/a\nb'), join(cwd, 'packages/theme/b'));
+    const source = 'packages/base/a\nb';
+    const { changed, cwd, git } = fixture(t, source);
+    renameSync(join(cwd, source), join(cwd, 'packages/theme/b'));
     git('add', '.');
     assert.deepEqual(changed(), ['app', 'base', 'theme', 'view']);
+});
+
+test('release planning rejects tracked and untracked line terminators across owners', (t) => {
+    for (const separator of ['\n', '\r', '\u2028', '\u2029']) {
+        const { cwd, write, git } = fixture(t);
+        const file = 'packages/base/sub' + separator + 'directory/input.txt';
+        write(file, 'input');
+        assert.throws(() => plan(cwd, 'release', 'theme'), /Line terminator in repository path/);
+        git('add', '--', file);
+        assert.throws(() => plan(cwd, 'release'), /Line terminator in repository path/);
+    }
 });
 
 test('shared edits and a removed package select all surviving owners', (t) => {
