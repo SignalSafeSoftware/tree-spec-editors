@@ -47,8 +47,12 @@ test('gallery uses the current graph editor and keeps key renames linked', async
         exact: true,
     });
     await expect(source).toContainText('confirm');
-    // The read-only Source view must use Ace without shipping the schema parser.
-    expect(await page.evaluate(() => Reflect.get(window, 'JSONEditor').Ajv)).toBeUndefined();
+    await expect(source.locator('.ace_text-input')).toHaveAccessibleName(/^Scenario JSON(?:, |$)/);
+    await expect(source.locator('.ace_text-input')).toHaveJSProperty('readOnly', true);
+    await source.locator('.ace_text-input').press('ControlOrMeta+f');
+    await expect(source.locator('.ace_search')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(source.locator('.ace_search')).toBeHidden();
     const sourceText = await source.locator('.ace_content').innerText();
     await source.locator('.ace_text-input').press('x');
     await expect(source.locator('.ace_content')).toHaveText(sourceText);

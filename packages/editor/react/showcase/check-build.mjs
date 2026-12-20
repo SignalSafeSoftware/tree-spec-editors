@@ -12,6 +12,10 @@ assert.ok(
         !library.devDependencies?.['@signalsafe/learning-react'],
     'Keep the Node 24 demonstration host outside the reusable library dependency graph',
 );
+const lock = JSON.parse(readFileSync(resolve(showcaseRoot, 'package-lock.json'), 'utf8'));
+for (const path of Object.keys(lock.packages)) {
+    assert.doesNotMatch(path, /node_modules\/(?:jsoneditor|uri-js)$/, 'Unexpected Source dependency');
+}
 const root = resolve(showcaseRoot, 'dist');
 for (const [asset, source] of Object.entries(browserAssets)) {
     assert.deepEqual(
@@ -20,7 +24,7 @@ for (const [asset, source] of Object.entries(browserAssets)) {
         `Browser asset differs from audited dependency: ${asset}`,
     );
 }
-assert.ok(!existsSync(resolve(root, 'jsoneditor/jsoneditor.min.js')), 'Full JSONEditor bundles the schema parser');
+assert.ok(!existsSync(resolve(root, 'jsoneditor')), 'Source must ship only Ace');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
     const reference = match[1];

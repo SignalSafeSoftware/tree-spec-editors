@@ -28,7 +28,7 @@ npm test
 The showcase uses [published packages](../packages/editor/react/showcase/artifact-provenance.json)
 from its own lock, including theme 0.3.21. Verify the
 [staged theme and other candidates](release-baseline.md) separately. The build
-checks project-relative HTML links and the vendored JSONEditor files against
+checks project-relative HTML links and the locally served Ace files against
 the locked dependency. The browser suite runs at the preview root. Also serve
 `dist/` under `/tree-spec-editor/` without a root fallback. Verify the request
 node renders, the graph can be edited and Source opens. Check all local chunks,

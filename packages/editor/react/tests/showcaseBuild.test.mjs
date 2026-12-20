@@ -18,7 +18,8 @@ beforeEach(() => {
     state.files.set(resolve(root, '../package.json'), JSON.stringify({ dependencies: {} }));
     state.files.set(resolve(root, 'package.json'), JSON.stringify({ private: true }));
     state.files.set(resolve(root, 'dist/index.html'), '<script src="./assets/app.js"></script><link href="./assets/app.css">');
-    state.missing.add(resolve(root, 'dist/jsoneditor/jsoneditor.min.js'));
+    state.files.set(resolve(root, 'package-lock.json'), JSON.stringify({ packages: { 'node_modules/ace-builds': {} } }));
+    state.missing.add(resolve(root, 'dist/jsoneditor'));
     for (const [file, source] of Object.entries(browserAssets)) {
         state.files.set(resolve(root, 'dist', file), Buffer.from(file));
         state.files.set(resolve(root, 'node_modules', source), Buffer.from(file));
@@ -35,16 +36,22 @@ describe('gallery build and audited vendor guard', () => {
             log.mockRestore();
         }
     });
-    it.each(['public', 'host-dependency', 'absolute', 'remote', 'missing', 'vendor', 'missing-vendor', 'full-bundle'])(
+    it.each(['node_modules/jsoneditor', 'node_modules/ajv/node_modules/uri-js'])(
+        'rejects a lock containing %s', async (path) => {
+            state.files.set(resolve(root, 'package-lock.json'), JSON.stringify({ packages: { [path]: {} } }));
+            await expect(run()).rejects.toThrow('Unexpected Source dependency');
+        },
+    );
+    it.each(['public', 'host-dependency', 'absolute', 'remote', 'missing', 'vendor', 'missing-vendor', 'jsoneditor'])(
         'rejects %s build inputs', async (failure) => {
             if (failure === 'public') state.files.set(resolve(root, 'package.json'), JSON.stringify({ private: false }));
             if (failure === 'host-dependency') state.files.set(resolve(root, '../package.json'), JSON.stringify({ devDependencies: { '@signalsafe/learning-react': '1.0.0' } }));
             if (failure === 'absolute') state.files.set(resolve(root, 'dist/index.html'), '<script src="/assets/app.js"></script>');
             if (failure === 'remote') state.files.set(resolve(root, 'dist/index.html'), '<script src="https://example.test/app.js"></script>');
             if (failure === 'missing') state.missing.add(resolve(root, 'dist/assets/app.js'));
-            if (failure === 'vendor') state.files.set(resolve(root, 'dist/jsoneditor/jsoneditor-minimalist.min.js'), Buffer.from('modified'));
+            if (failure === 'vendor') state.files.set(resolve(root, 'dist/ace/ace.js'), Buffer.from('modified'));
             if (failure === 'missing-vendor') state.files.delete(resolve(root, 'dist/ace/worker-json.js'));
-            if (failure === 'full-bundle') state.missing.delete(resolve(root, 'dist/jsoneditor/jsoneditor.min.js'));
+            if (failure === 'jsoneditor') state.missing.delete(resolve(root, 'dist/jsoneditor'));
             await expect(run()).rejects.toThrow();
         },
     );
