@@ -266,13 +266,33 @@ jobs:
           path: coverage/rehearsal.json
           if-no-files-found: error
           retention-days: 7
+      - name: Verify and install SonarScanner CLI
+        if: env.RUN_SONAR == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d "$RUNNER_TEMP/sonar.XXXXXXXX")"
+          export GNUPGHOME="$PWD"
+          release=8.5.0.16571-linux-x64
+          host=https://binaries.sonarsource.com
+          archive="$host/Distribution/sonar-scanner-cli/sonar-scanner-cli-$release.zip"
+          curl --proto '=https' --fail --fail-early --show-error --silent --location --retry 3 \
+            "$host/sonarsource-public.key" -o signer.asc \
+            "$archive" -o scanner.zip \
+            "$archive.asc" -o scanner.zip.asc
+          # Pin the exact SonarSource certificate and scanner before trusting either.
+          echo 'd2b620160090fba4fcf4d65476feecd130cc4eca8aca4e312deb6e6d09770179  signer.asc' | sha256sum --check -
+          echo '62a200079f5ed38682e59ce5fb507f75b7a3c8dd672cfaf647be15a2406422cd  scanner.zip' | sha256sum --check -
+          gpg --batch --import signer.asc
+          gpg --batch --trusted-key 1DB198F93525EC1A --verify scanner.zip.asc scanner.zip
+          unzip -q scanner.zip
+          echo "$PWD/sonar-scanner-$release/bin" >> "$GITHUB_PATH"
       - name: Scan the complete trusted branch revision
         id: scan
         if: env.RUN_SONAR == 'true'
-        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
-        with:
-          args: -Dsonar.scm.revision=${{ github.sha }}
+        run: sonar-scanner -Dsonar.projectBaseDir=. -Dsonar.scm.revision="$GITHUB_SHA"
         env:
+          SONAR_HOST_URL: https://sonarcloud.io
           SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
       - name: Require current Sonar inventories and coverage
         id: inventory
