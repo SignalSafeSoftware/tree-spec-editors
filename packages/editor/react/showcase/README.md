@@ -10,13 +10,15 @@ The showcase supplies Ace through Content Editor’s host constructor (`JSONEdit
 The build verifies local Ace assets and license against the lockfile installation and rejects a JSONEditor asset directory.
 Keep auditing the full lockfile.
 
-The gallery cohort is published Learning React 0.6.1, TreeSpec Editor 0.6.0,
-Canvas 0.4.1 and Content Editor 0.1.21. The gallery lock is generated through
+The gallery targets Learning React 0.7.0, TreeSpec Editor 0.6.0,
+Canvas 0.4.1 and Content Editor 0.2.0. The gallery lock is generated through
 normal npm registry resolution. [Artifact provenance](artifact-provenance.json)
 records the verified served archives and publication identities; it does not
 claim this gallery revision has completed its own build, browser or deployment checks.
 The failed unpublished Learning React 0.6.0 tag remains immutable and is not a
 gallery dependency. Historical candidate archives remain separate evidence and
-do not supply the deployed gallery. The root
-Content Editor override references this host's declared dependency, keeping one
-compatible editor runtime throughout the gallery.
+do not supply the deployed gallery.
+
+The graph editor uses standalone controls and does not need Puck. Learning React
+and Slide Editor accept the same Content Editor version, so the gallery can use
+normal npm resolution. The build rejects Puck and flat anywhere in the lockfile.

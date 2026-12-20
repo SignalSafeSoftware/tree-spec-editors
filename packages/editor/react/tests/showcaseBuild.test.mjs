@@ -36,10 +36,15 @@ describe('gallery build and audited vendor guard', () => {
             log.mockRestore();
         }
     });
-    it.each(['node_modules/jsoneditor', 'node_modules/ajv/node_modules/uri-js'])(
+    it.each([
+        'node_modules/jsoneditor',
+        'node_modules/ajv/node_modules/uri-js',
+        'node_modules/@puckeditor/core',
+        'node_modules/@puckeditor/core/node_modules/flat',
+    ])(
         'rejects a lock containing %s', async (path) => {
             state.files.set(resolve(root, 'package-lock.json'), JSON.stringify({ packages: { [path]: {} } }));
-            await expect(run()).rejects.toThrow('Unexpected Source dependency');
+            await expect(run()).rejects.toThrow('Unexpected showcase dependency');
         },
     );
     it.each(['public', 'host-dependency', 'absolute', 'remote', 'missing', 'vendor', 'missing-vendor', 'jsoneditor'])(

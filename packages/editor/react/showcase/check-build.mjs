@@ -14,7 +14,7 @@ assert.ok(
 );
 const lock = JSON.parse(readFileSync(resolve(showcaseRoot, 'package-lock.json'), 'utf8'));
 for (const path of Object.keys(lock.packages)) {
-    assert.doesNotMatch(path, /node_modules\/(?:jsoneditor|uri-js)$/, 'Unexpected Source dependency');
+    assert.doesNotMatch(path, /node_modules\/(?:jsoneditor|uri-js|@puckeditor\/core|flat)$/, 'Unexpected showcase dependency');
 }
 const root = resolve(showcaseRoot, 'dist');
 for (const [asset, source] of Object.entries(browserAssets)) {
