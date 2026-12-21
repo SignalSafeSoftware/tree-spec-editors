@@ -48,7 +48,7 @@
     },
     "scripts": {
         "build": "tsc -p tsconfig.build.json",
-        "lint": "npm run typecheck",
+        "lint": "oxlint --deny-warnings --report-unused-disable-directives .",
         "typecheck": "tsc --noEmit",
         "publish:dry-run": "npm publish --dry-run",
         "smoke:package": "node scripts/smoke-package.mjs",
@@ -81,6 +81,7 @@
         "@vitest/utils": "5.1.2",
         "@xyflow/react": "13.1.0",
         "jsdom": "31.3.0",
+        "oxlint": "1.98.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
         "typescript": "^7.0.2",

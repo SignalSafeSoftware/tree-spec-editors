@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import React from 'react';
-import { render as renderDom, act, fireEvent, type RenderResult } from '@testing-library/react';
+import { render as renderDom, act, type RenderResult } from '@testing-library/react';
 import { buildDefaultToolbarSpec } from '../../src/lib/buildDefaultToolbarSpec';
 import { TOOLBAR_ITEM_KIND } from '../../src/panels/ToolbarPanel';
 import ToolbarPanel from '../../src/panels/ToolbarPanel';

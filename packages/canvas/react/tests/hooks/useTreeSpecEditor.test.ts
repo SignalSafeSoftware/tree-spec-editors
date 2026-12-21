@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, type RenderResult } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 
 import { useTreeSpecEditor } from '../../src/hooks/useTreeSpecEditor';
 import type {
@@ -1647,7 +1647,7 @@ describe('readOnly shortcut boundary', () => {
             const original = hook.latest.current!.tree;
             await act(async () => {
                 for (const key of ['s', 'd', 'Delete', 'z', 'v', 'p']) {
-                    for (const listener of [...listeners]) {
+                    for (const listener of listeners) {
                         if (typeof listener === 'function')
                             listener({
                                 key,

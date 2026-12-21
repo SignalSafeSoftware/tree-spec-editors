@@ -8,7 +8,7 @@ import type { EditorTree, GraphSelection } from '@signalsafe/tree-spec-editor-co
 import type { TreeSpecIssue } from '@signalsafe/tree-spec';
 
 import { collectBootstrapViolations } from './bootstrapClassDenylist';
-import { render as renderDom, act, fireEvent, type RenderResult } from '@testing-library/react';
+import { render as renderDom, act, type RenderResult } from '@testing-library/react';
 
 const NO_SELECTION: GraphSelection = { kind: null, id: null };
 

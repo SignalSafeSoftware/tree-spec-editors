@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import ToolbarPanel, { type ToolbarItem } from '../../src/panels/ToolbarPanel';
 
 import { collectBootstrapViolations } from '../bootstrapClassDenylist';
-import { render as renderDom, act, fireEvent, type RenderResult } from '@testing-library/react';
+import { render as renderDom, act, type RenderResult } from '@testing-library/react';
 
 describe('ToolbarPanel graph-editor hooks', () => {
     let renderer: RenderResult | null = null;

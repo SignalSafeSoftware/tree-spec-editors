@@ -1594,13 +1594,6 @@ describe('TreeSpecGraphEditor', () => {
         );
         expect(dragHandle.length).toBeGreaterThan(0);
 
-        const choiceButton = filterElements(renderer!.container,
-            (node) =>
-                node.tagName.toLowerCase() === 'button' &&
-                typeof node.className === 'string' &&
-                node.className.includes('graph-editor-choice-row-selectable'),
-        );
-
         await act(async () => {
             fireEvent.click(dragHandle[0]);
         });

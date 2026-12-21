@@ -20,7 +20,9 @@ Use Node 24 and Corepack from this directory. Yarn 4.19.0 installs every library
 ```sh
 corepack enable
 yarn install --immutable --mode=skip-build
+yarn lint
 yarn build:workspaces
+yarn workspaces foreach -A run typecheck
 yarn dedupe --check
 yarn npm audit --all --recursive
 npm run audit:dependencies
