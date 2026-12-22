@@ -269,6 +269,9 @@ jobs:
           path: coverage/rehearsal.json
           if-no-files-found: error
           retention-days: 7
+      - name: Report deferred SonarCloud verification
+        if: env.RUN_SONAR != 'true'
+        run: echo 'SonarCloud scan and independent inventory skipped for this event. Verify both on the matching main revision before release.' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify and install SonarScanner CLI
         if: env.RUN_SONAR == 'true'
         shell: bash
