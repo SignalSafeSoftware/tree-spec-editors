@@ -2,21 +2,25 @@
   "tree-spec-editor": {
     "version": "0.6.0",
     "sha256": "474de32a19b59794c36310fb180387d87519f40ef04b5db330782f014cee0f19",
-    "gitHead": "5afae02e03f9127636b0ed1052a44b9bf6d25672"
+    "gitHead": "5afae02e03f9127636b0ed1052a44b9bf6d25672",
+    "integrity": "sha512-dBtpHsmxAl8rN/aaPnf1vozDJbYiH6G6o5Ffrk5i7TuoiAVYJuJfYtW3bPGPEeKyEj8aCxiXiGvHtYlv5VBxkg=="
   },
   "tree-spec-editor-core": {
     "version": "0.2.8",
     "sha256": "6d85961a634e05adb06806f4edfcef406180a6eef77b295d7a989e8f0e7ebba2",
-    "gitHead": "b3be3454a10cb80355c43be5dc70e59fe10fdea6"
+    "gitHead": "b3be3454a10cb80355c43be5dc70e59fe10fdea6",
+    "integrity": "sha512-GQL8o8i9tKyDrLxhhhyzczbqgh/PmJCvj/qzm6wlHjtyBxLXBF/N+97HPrFsYbRx5D90QpuURPbNS8XKFMZEOw=="
   },
   "tree-spec-editor-react": {
     "version": "0.4.1",
     "sha256": "5e479c545eb74ac8cd7dee47e6bb0f940c57ea45897c7ad83f0e88608a2a9b70",
-    "gitHead": "d67309cc183c61adf13ae0052bf8bd6d6292ed7c"
+    "gitHead": "d67309cc183c61adf13ae0052bf8bd6d6292ed7c",
+    "integrity": "sha512-P+6Kober263TDLAxhMI4CY3vbhqxtVoFj0wnYsY1ra7WJfTsZcn0ssUXXY5zv47aisMdHatKd9o5ylhxbedLZw=="
   },
   "tree-spec-editor-theme-bootstrap": {
     "version": "0.3.21",
     "sha256": "94c11f88b8f2ec55ea1dbd89becb921bbc0fab0cf22569fde0b973b0a83af653",
-    "gitHead": "2dcea8d50bc8836209da47069be13c8fed98e2ef"
+    "gitHead": "2dcea8d50bc8836209da47069be13c8fed98e2ef",
+    "integrity": "sha512-RzCiWYuZSBpqh/WxeFCCTFAAJl4gYZ2asNF5BIrNd0T7KH9dRplbbzAVVcbRbZHqNnQVswXnRWaRaW3/0wPSOw=="
   }
 }

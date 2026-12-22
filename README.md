@@ -26,7 +26,7 @@ yarn workspaces foreach -A run typecheck
 yarn dedupe --check
 yarn npm audit --all --recursive
 npm run audit:dependencies
-node --test tests/audit-dependencies.test.mjs scripts/plan.test.mjs
+node --test tests/audit-dependencies.test.mjs tests/rehearse.test.mjs scripts/plan.test.mjs
 node scripts/plan.mjs changed "$(git merge-base HEAD main)"
 node scripts/plan.mjs release
 ```
@@ -45,7 +45,7 @@ Use the [registry baseline](docs/release-baseline.md) for version decisions and 
 
 Run `node scripts/plan.mjs release SLUG` to inspect one package or omit the slug for dependency order. In **Package verification**, dispatch a reviewed branch with an optional unscoped package slug. A selected package gets an independent receipt and must accept the published versions of any omitted prerequisites. Leave the input blank to rehearse the full family in order. The input never reduces tests, audits or Sonar coverage.
 
-Download `rehearsal-<run>-<attempt>` and the corresponding `candidate-<slug>-<sha>` artifacts within seven days. Match the run, revision and archive checksums. The receipt records the proposed package tag, sibling resolutions, npm occupancy, previous release, SHA-256 and SHA-512 integrity. **Occupied** versions need a new version even if rebuilt bytes differ. **Unpublished** means only that the version was absent when queried. Receipts always say `publish: false` and can exist for failed runs.
+Download `rehearsal-<run>-<attempt>` and the corresponding `candidate-<slug>-<sha>` artifacts within seven days. Match the artifact ID and digest in the producer job summary. The private rehearsal checks the producer run ID and attempt, revision, manifest inside the hashed archive and npm’s latest integrity against the reviewed baseline. Rerun the full workflow when retrying across attempts. The receipt records the proposed package tag, sibling resolutions, npm occupancy, previous release, SHA-256 and SHA-512 integrity. **Occupied** versions need a new version even if rebuilt bytes differ. **Unpublished** means only that the version was absent when queried. Receipts always say `publish: false` and can exist for failed runs.
 
 ### Cutover gates
 

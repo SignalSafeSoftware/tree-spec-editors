@@ -22,8 +22,8 @@ jobs:
       packages: ${{ steps.select.outputs.packages }}
       paths: ${{ steps.select.outputs.paths }}
     steps:
-      - name: Require a protected branch for manual analysis outside private staging
-        if: github.event_name == 'workflow_dispatch' && !github.event.repository.private && !github.ref_protected
+      - name: Require private verification in the owning repository
+        if: github.repository != 'SignalSafeSoftware/tree-spec-editors' || !github.event.repository.private || github.event.repository.fork
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -189,14 +189,24 @@ jobs:
           git rev-parse HEAD > "$RUNNER_TEMP/candidate/revision.txt"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/candidate"
           cd "$RUNNER_TEMP/candidate"
-          find reports -type f -print0 | xargs -0 shasum -a 256 ./*.tgz revision.txt > SHA256SUMS
+          echo "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" > run.txt
+          find reports -type f -print0 | xargs -0 shasum -a 256 ./*.tgz revision.txt run.txt > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: candidate
         if: matrix.node == 24
         with:
           name: candidate-${{ matrix.package }}-${{ github.sha }}
           path: ${{ runner.temp }}/candidate
           if-no-files-found: error
           retention-days: 7
+      - name: Record the private candidate identity
+        if: matrix.node == 24
+        env:
+          ARTIFACT_ID: ${{ steps.candidate.outputs.artifact-id }}
+          DIGEST: ${{ steps.candidate.outputs.artifact-digest }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          echo "$PACKAGE_SLUG candidate $ARTIFACT_ID SHA-256 $DIGEST" >> "$GITHUB_STEP_SUMMARY"
   consumers:
     needs: [plan, verify]
     if: needs.plan.outputs.packages != '[]'
