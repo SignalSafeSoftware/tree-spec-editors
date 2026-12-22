@@ -6,6 +6,15 @@ on:
     branches: [main, develop]
   workflow_dispatch:
     inputs:
+      release_approval:
+        description: Owner approval for one labeled dry run on main (publication paused)
+        type: choice
+        default: none
+        options: [none, prerelease, production]
+      release_candidate:
+        description: Exact @signalsafe/package@version to approve. Leave blank for ordinary verification.
+        type: string
+        required: false
       package:
         description: Optional package slug for an independent rehearsal. All checks still run.
         type: string
@@ -254,7 +263,7 @@ jobs:
           yarn lint scripts tests
           yarn dedupe --check
           yarn npm audit --all --recursive
-          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/audit-dependencies.test.mjs tests/rehearse.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs
           npm run audit:dependencies
       - name: Verify the selected archives together with both React peers
         env:
@@ -273,6 +282,23 @@ jobs:
           TARGET: ${{ inputs.package }}
         shell: bash
         run: bash tests/rehearse-release.sh "$RUNNER_TEMP/candidates" "$TARGET" | tee coverage/rehearsal.json
+      - name: Test label policy and compare Yarn 4 with the tested archives
+        env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
+          RELEASE_APPROVAL: ${{ inputs.release_approval || 'none' }}
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { prepare } from "./scripts/release.mjs";
+            prepare(process.argv[1], JSON.parse(readFileSync("coverage/rehearsal.json")), process.env);
+          ' "$RUNNER_TEMP/candidates"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'workflow_dispatch' && inputs.release_approval != 'none' && inputs.release_candidate != ''
+        with:
+          name: yarn-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/yarn-candidate
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
@@ -348,3 +374,75 @@ jobs:
           if test "$PACKAGES" = '[]'; then expected=skipped; fi
           test "$VERIFY" = "$expected"
           test "$CONSUMERS_RESULT" = "$expected"
+
+  release:
+    name: Check label and owner approval (publishing paused)
+    needs: complete
+    if: github.event_name == 'workflow_dispatch' && needs.complete.result == 'success' && inputs.release_candidate != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency: release-${{ github.repository }}
+    env:
+      RELEASE_APPROVAL: ${{ inputs.release_approval || 'none' }}
+      RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
+    steps:
+      - name: Require private protected main and a complete request
+        env:
+          TRUSTED: ${{ github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.private && !github.event.repository.fork && github.ref == 'refs/heads/main' && github.ref_protected }}
+        run: |
+          test "$TRUSTED" = true
+          test "$GITHUB_ACTOR_ID" = 13615806
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -n "$RELEASE_CANDIDATE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: yarn-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
+      - name: Verify the merged PR label and channel approval
+        id: approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          api="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api --paginate --slurp "$api/commits/$GITHUB_SHA/pulls?per_page=100" |
+            jq -er '[.[][] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)]
+              | select(length == 1) | .[0].number')
+          [[ $pr =~ ^[1-9][0-9]*$ ]]
+          gh api "$api/pulls/$pr" > "$RUNNER_TEMP/pr.json"
+          main=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { approve } from "./scripts/release.mjs";
+            const read = file => JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/" + file));
+            const tag = approve(process.env, process.argv[1], read("pr.json"), read("evidence/rehearsal.json"));
+            console.log("tag=" + tag);
+          ' "$main" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Rehearse only the approved label with Yarn 4
+        env:
+          DIST_TAG: ${{ steps.approval.outputs.tag }}
+        run: |
+          corepack enable
+          yarn --version
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { replay } from "./scripts/release.mjs";
+            const directory = process.env.RUNNER_TEMP + "/evidence";
+            replay(directory, JSON.parse(readFileSync(directory + "/rehearsal.json")), process.env);
+          '
+          echo "Approved dry run for $RELEASE_CANDIDATE under $DIST_TAG. Publishing remains paused." >> "$GITHUB_STEP_SUMMARY"

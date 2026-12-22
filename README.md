@@ -58,3 +58,35 @@ Download `rehearsal-<run>-<attempt>` and the corresponding `candidate-<slug>-<sh
 ### Abort and rollback
 
 Before handoff, abandon the rehearsal and keep using the original repository. After a partial handoff, stop dependent releases and preserve the run, tags, receipts and registry evidence. If authority changed, restore the previous reviewed binding under separate approval, verify the complete live inventory again and ensure only one writer remains. Restore consumers to their last verified manifests and locks, then repeat immutable installation, audits and host checks. For a published defect, issue a corrected fresh version. Never reuse a version, move a release tag or delete a published archive. Roll back sites separately using the Pages handoff.
+
+## Label-controlled Yarn 4 releases (paused)
+
+1. Apply exactly one release label to a same-repository version PR. Use an unused
+   version. A label alone cannot start a release.
+2. Merge the PR. While its merge is the tip of protected `main`, the release
+   owner (`denverprogrammer`, GitHub ID `13615806`) starts the existing verification
+   workflow on `main`. Choose **release_approval** from the table and enter the
+   exact **release_candidate**, for example `@signalsafe/example@1.2.3-beta.0`.
+   Leave any package filter at its default. This single dispatch approves that
+   revision and version, including when the owner authored the PR.
+3. After the complete checks and Sonar inventory pass, the release job verifies
+   the current PR label, channel, version, revision and same-attempt receipt. A
+   rerun cannot reuse approval. Start a new run if anything changes.
+
+| PR label | Version | Approval | Registry tag |
+| --- | --- | --- | --- |
+| `release:alpha` | `X.Y.Z-alpha.N` | prerelease | `alpha` |
+| `release:beta` | `X.Y.Z-beta.N` | prerelease | `beta` |
+| `release:next` | `X.Y.Z-next.N` or `X.Y.Z-rc.N` | prerelease | `next` |
+| `release:stable` | `X.Y.Z` | production | `latest` |
+
+Ordinary verification uses **none** and a blank candidate. It compares offline
+`yarn npm publish --dry-run` output with the consumer-tested archive, normalizing
+only JSON formatting in the manifest. It can test occupied versions. The approved
+dry run rejects them and repeats verification on the selected archive. Independent
+consumer checks still use npm. Python distributions are outside the Yarn workflow.
+
+Production requires a fresh dispatch for the stable version. No label enables
+registry writes. Live publishing requires a separately reviewed change with
+current publisher inventory, trusted authentication, verified provenance and all
+release checks. There is no publish switch, token fallback or OIDC write permission.
