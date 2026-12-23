@@ -80,11 +80,29 @@ Before handoff, abandon the rehearsal and keep using the original repository. Af
 | `release:next` | `X.Y.Z-next.N` or `X.Y.Z-rc.N` | prerelease | `next` |
 | `release:stable` | `X.Y.Z` | production | `latest` |
 
-Ordinary verification uses **none** and a blank candidate. It compares offline
-`yarn npm publish --dry-run` output with the consumer-tested archive, normalizing
-only JSON formatting in the manifest. It can test occupied versions. The approved
-dry run rejects them and repeats verification on the selected archive. Independent
-consumer checks still use npm. Python distributions are outside the Yarn workflow.
+Ordinary verification uses **none** and a blank candidate. The required source
+check is also available locally after installing the policy requirements.
+
+```sh
+python .codex/skills/sonar-code-audit/scripts/verify_publishing.py --root . --yarn-rehearsal --repository SignalSafeSoftware/tree-spec-editors
+```
+
+On Node 24, npm defines the allowed package contents. Yarn 4.19.0 packs them
+offline and reports the proposed registry, access, tag and file list in a dry
+run. The pack step compares every file with the npm input and permits only JSON
+formatting differences in the manifest. Independent npm consumers install the
+final Yarn archives on React 18 and 19 and verify SHA-512 integrity against
+each installed package lock entry.
+
+The receipt binds the tested archives by SHA-256 and SHA-512 integrity. Replay
+requires identical compressed bytes, even for equivalent file contents. An
+approved replay downloads one candidate and its receipt by separate IDs from
+the verification job, verifies the receipt hash and rejects occupied versions.
+The source check covers the reviewed workflow set and rehearsal helpers.
+Changes require review against the shared policy before updating its digest.
+
+A successful rehearsal cannot prove what a live Yarn request would send or
+supply publisher evidence or provenance. Publishing remains paused.
 
 Production requires a fresh dispatch for the stable version. No label enables
 registry writes. Live publishing requires a separately reviewed change with

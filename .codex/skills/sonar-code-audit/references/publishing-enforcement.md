@@ -187,3 +187,32 @@ observation time/expiry and actual publication status. State unavailable access
 and remaining broader scopes explicitly. Source enforcement does not disable a
 registry's other account-level authentication mechanisms, and this maintenance
 work does not itself authorize a package release or credential revocation.
+
+## Private Yarn rehearsal
+
+Use `verify_publishing.py --root . --yarn-rehearsal --repository OWNER/REPO`
+only in repositories with a reviewed rehearsal profile. Run from the checkout
+root. Keep this check in a dedicated required step. It checks source controls,
+reports zero verified publishers and always returns `publish: false` on success.
+The separate `--policy` and live inventory requirements still apply to any
+publisher. Never accept a rehearsal as a release gate or authorization.
+
+The profile binds each workflow and named helper to reviewed contents. If it
+changes, inspect the complete diff from the reviewed revision, including local
+actions, permission inheritance, credentials, registry selection, lifecycle
+hooks, tests and evidence handling. Repeat the offline and consumer checks.
+Only after review may the canonical policy adopt a new digest. Never refresh it
+automatically from a failure message. A repository copy can change with a PR.
+Compare it to the trusted canonical verifier outside that checkout before relying
+on its result.
+
+Require the producing jobs as well as the aggregate check. Platform and
+Learning use the verification job. Content Editors also needs the Slide job.
+Simulator and TreeSpec Editors check policy during planning and replay the
+archives tested by their consumer jobs.
+
+Test the final Yarn archive in independent consumers. Verify SHA-256 and npm
+SHA-512 integrity, then require exact archive bytes on replay. Bind downloads
+to producer artifact IDs and the receipt hash in the same run and attempt.
+A file list, pack replay and dry run do not establish the bytes of a future
+registry request, publisher grants or provenance. Keep publication disabled.

@@ -1,6 +1,9 @@
 name: Set up package verification
 description: Verify the pinned tools and install the immutable workspace and isolated fixtures
 inputs:
+  tools-only:
+    description: Skip the workspace install during isolated release replay
+    default: 'false'
   owner:
     description: Package slug, all for full analysis, or empty for the root audit
     required: false
@@ -8,31 +11,36 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Verify the pinned npm distribution
+    - name: Verify the pinned npm and Yarn distributions
       shell: bash
       run: |
         set -euo pipefail
         cd "$RUNNER_TEMP"
         curl --proto '=https' -fsS --retry 3 https://registry.npmjs.org/npm/-/npm-11.21.2.tgz -o npm.tgz
         test "$(openssl dgst -sha512 -binary npm.tgz | openssl base64 -A)" = '7HPApk+AflMUavSseL1Pm6CnYqMIHk53x+KmuhqmTDqPkjPMgxIpTPcTqsE91EKNw4gFBJV9fnXiSdGm1DXq9A=='
+        curl --proto '=https' -fsS --retry 3 https://registry.npmjs.org/@yarnpkg/cli-dist/-/cli-dist-4.19.0.tgz -o yarn.tgz
+        test "$(openssl dgst -sha512 -binary yarn.tgz | openssl base64 -A)" = 'jjv4NIPlz974CUxGIdQDuK7mRb1f26BFIdkCkuFcM/64LT9tTRVj7/UqEv9bcB8DKFvtUw680CVo71bEBsHjuA=='
         # Keep the command shims in the selected hosted Node toolchain.
         bin=$(dirname "$(command -v node)")
         [[ "$bin" == "$RUNNER_TOOL_CACHE"/node/*/bin ]]
-        mkdir npm-tool
-        tar -xzf npm.tgz --strip-components=1 -C npm-tool
+        for manager in npm yarn; do
+          mkdir "$manager-tool"
+          tar -xzf "$manager.tgz" --strip-components=1 -C "$manager-tool"
+        done
+        ln -sfn "$RUNNER_TEMP/yarn-tool/bin/yarn.js" "$bin/yarn"
+        test "$(yarn --version)" = 4.19.0
         for cli in npm npx; do
           test -L "$bin/$cli"
           ln -sfn "$RUNNER_TEMP/npm-tool/bin/$cli-cli.js" "$bin/$cli"
         done
         test "$(npm --version)" = 11.21.2
     - name: Install the locked workspace and prepare local dependencies
+      if: inputs.tools-only != 'true'
       shell: bash
       env:
         OWNER: ${{ inputs.owner }}
       run: |
         set -euo pipefail
-        corepack enable
-        test "$(yarn --version)" = 4.19.0
         yarn install --immutable --mode=skip-build
         # Validate the installed graph for this Node matrix entry, including dev tools.
         query=('[engines]')

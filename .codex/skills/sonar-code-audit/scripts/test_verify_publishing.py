@@ -1311,5 +1311,113 @@ class SourcePolicyTests(unittest.TestCase):
                 self.assertFalse(checker.mandatory_success(expression, "policy"))
 
 
+class YarnRehearsalTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        self.file = self.root / ".github/workflows/ci.yml"
+        self.file.parent.mkdir(parents=True)
+        self.manifest = self.root / "package.json"
+        self.manifest.write_text(json.dumps({"private": True, "packageManager": "yarn@4.19.0"}))
+        self.helper = self.root / "helper.mjs"
+        self.helper.write_text("// no writer")
+        self.verify = {"run": SOURCE.replace("--policy .github/publishing-policy.json", "--yarn-rehearsal")}
+        self.release = {
+            "needs": ["complete", "verify"],
+            "if": "needs.complete.result == 'success' && needs.verify.result == 'success'",
+            "steps": [{"run": "node helper.mjs"}],
+        }
+        self.workflow = {
+            "permissions": {"contents": "read"},
+            "jobs": {
+                "verify": {"steps": [self.verify]},
+                "complete": {"steps": [{"run": "true"}]},
+                "release": self.release,
+            },
+        }
+        self.file.write_text(dump_workflow(self.workflow))
+        paths = ("helper.mjs",)
+        digest = checker.rehearsal_digest(self.root, checker.read_workflows(self.root), paths)
+        profile = checker.YarnRehearsal(digest, paths)
+        self.enterContext(patch.dict(checker.YARN_REHEARSALS, {REPOSITORY: profile}))
+
+    def test_replay_requires_the_correct_producer(self):
+        for name, job, gates in [
+            ("learning", "verify", ("complete", "verify")),
+            ("content-editors", "verify", ("complete", "verify", "slide")),
+            ("tree-spec-editors", "plan", ("complete", "consumers")),
+            ("simulator", "plan", ("complete", "consumers")),
+        ]:
+            with self.subTest(name=name):
+                repository = "SignalSafeSoftware/" + name
+                workflow = copy.deepcopy(self.workflow)
+                jobs = workflow["jobs"]
+                jobs[job] = jobs.pop("verify")
+                release = jobs["release"]
+                release["needs"] = list(gates)
+                release["if"] = " && ".join(f"needs.{gate}.result == 'success'" for gate in gates)
+                self.file.write_text(dump_workflow(workflow))
+                check = checker.verify_yarn_rehearsal
+                paths = ("helper.mjs",)
+                digest = checker.rehearsal_digest(self.root, {self.file.name: workflow}, paths)
+                profile = checker.YARN_REHEARSALS[repository]
+                fixture = checker.YarnRehearsal(digest, paths, profile.verifier_job, profile.gates)
+                with patch.dict(checker.YARN_REHEARSALS, {repository: fixture}):
+                    self.assertIs(check(self.root, repository)["publish"], False)
+                    release["needs"].pop()
+                    self.file.write_text(dump_workflow(workflow))
+                    with self.assertRaisesRegex(checker.PolicyError, "missing dependency"):
+                        check(self.root, repository)
+
+
+    def test_paused_result_cannot_authorize_a_publisher(self):
+        out = io.StringIO()
+        args = ["--root", ".", "--repository", REPOSITORY, "--yarn-rehearsal"]
+        with chdir(self.root):
+            self.assertEqual(checker.main(args, out=out), 0)
+            with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+                checker.main(args + ["--policy", ".github/publishing-policy.json"])
+        result = json.loads(out.getvalue())
+        self.assertIs(result["publish"], False)
+        self.assertEqual(result["scope"], "yarn-rehearsal-only")
+        self.assertEqual(result["publishersChecked"], 0)
+        with self.assertRaises(checker.PolicyError):
+            checker.check_invocations(
+                {"steps": [self.verify]}, inventory=False, package=False, repository=REPOSITORY
+            )
+
+    def test_reject_changed_sources_and_untrusted_configuration(self):
+        with self.assertRaisesRegex(checker.PolicyError, "no reviewed"):
+            checker.verify_yarn_rehearsal(self.root, "SignalSafeSoftware/other")
+        for field, value in [("private", "true"), ("packageManager", "yarn@4.18.0")]:
+            with self.subTest(field=field):
+                original = self.manifest.read_text()
+                self.manifest.write_text(json.dumps({**json.loads(original), field: value}))
+                with self.assertRaises(checker.PolicyError):
+                    checker.verify_yarn_rehearsal(self.root, REPOSITORY)
+                self.manifest.write_text(original)
+        self.helper.write_text("// changed")
+        with self.assertRaisesRegex(checker.PolicyError, "unreviewed"):
+            checker.verify_yarn_rehearsal(self.root, REPOSITORY)
+
+    def test_reject_workflow_drift_and_write_access(self):
+        for target, change, reason in [
+            (self.workflow, {"permissions": {"id-token": "write"}}, "only read"),
+            (self.release, {"permissions": {"contents": "write"}}, "only read"),
+            (self.release, {"env": {"YARN_NPM_AUTH_TOKEN": "example"}}, "credentials"),
+            (self.release, {"if": "always()"}, "require complete"),
+            (self.release, {"steps": [{"run": "npm publish"}]}, "paused"),
+            (self.release, {"steps": [{"run": "yarn npm publish"}]}, "unsupported"),
+            (self.release, {"steps": [{"run": "node changed.mjs"}]}, "unreviewed"),
+            (self.verify, {"if": "false"}, "cannot skip"),
+        ]:
+            with self.subTest(change=change), patch.dict(target, change):
+                self.file.write_text(dump_workflow(self.workflow))
+                with self.assertRaisesRegex(checker.PolicyError, reason):
+                    checker.verify_yarn_rehearsal(self.root, REPOSITORY)
+
+
 if __name__ == "__main__":
     unittest.main()

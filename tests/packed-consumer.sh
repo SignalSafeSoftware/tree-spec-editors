@@ -17,6 +17,7 @@ npm install --no-audit --strict-peer-deps --engine-strict --ignore-scripts --no-
 npm ls --all > graph.txt
 npm audit --audit-level=info --include=peer --include=optional --include=dev
 node --input-type=module <<'NODE'
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
@@ -35,6 +36,8 @@ for (const [name, spec] of Object.entries(manifest.dependencies)) {
   const paths = Object.keys(lock.packages).filter(path => path.endsWith('node_modules/' + name));
   assert.deepEqual(paths, ['node_modules/' + name], name);
   assert.match(lock.packages[paths[0]].resolved, /^file:/);
+  const archive = readFileSync(spec.slice('file:'.length));
+  assert.equal(lock.packages[paths[0]].integrity, 'sha512-' + createHash('sha512').update(archive).digest('base64'));
   const pkg = JSON.parse(readFileSync(paths[0] + '/package.json'));
   assert.equal(pkg.name, name);
   const source = JSON.parse(readFileSync(root + '/' + locations[name.split('/')[1]] + '/package.json'));

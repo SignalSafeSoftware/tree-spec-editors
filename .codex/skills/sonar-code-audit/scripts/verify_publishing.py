@@ -8,6 +8,7 @@ publication syntax fails closed. Remote publisher settings are checked by verify
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shlex
@@ -981,24 +982,148 @@ def verify(root: Path, policy_path: Path, repository: str) -> dict[str, object]:
     }
 
 
+# Exact reviewed inputs for a non-writing rehearsal. No profile grants publication.
+@dataclass(frozen=True)
+class YarnRehearsal:
+    digest: str
+    paths: tuple[str, ...]
+    verifier_job: str = "verify"
+    gates: tuple[str, ...] = ("complete", "verify")
+
+
+YARN_INPUTS = (".yarnrc.yml", "scripts/release.mjs", "tests/rehearse-release.sh")
+PAIRED_INPUTS = YARN_INPUTS + (
+    ".github/actions/setup/action.yml",
+    "scripts/rehearse.py",
+    "packages/core/scripts/check_npm_artifact.mjs",
+    "packages/react/scripts/check_npm_artifact.mjs",
+    "packages/react/scripts/check_react_peers.mjs",
+)
+EDITOR_INPUTS = YARN_INPUTS + (
+    ".github/actions/setup-packages/action.yml",
+    "scripts/rehearse.mjs",
+    "scripts/workspaces.mjs",
+)
+PLANNED_INPUTS = EDITOR_INPUTS + ("scripts/plan.mjs", "tests/packed-consumer.sh")
+YARN_REHEARSALS = {
+    "SignalSafeSoftware/platform": YarnRehearsal(
+        "01a828df68a51caa967f20c3d0c56fa4211b1793d6aee3bc2207c5b980a26496",
+        PAIRED_INPUTS,
+    ),
+    "SignalSafeSoftware/learning": YarnRehearsal(
+        "6a35c3cc11405c2d77fb2e19c9754278841af97876ed1881582740a1bed8c010",
+        PAIRED_INPUTS + (
+            ".github/actions/check-react/action.yml",
+            ".github/actions/restore-build/action.yml",
+        ),
+    ),
+    "SignalSafeSoftware/content-editors": YarnRehearsal(
+        "0c75fd16a0b52849a99eac397f765efe10c30ba59f920b867da25d894369477f",
+        EDITOR_INPUTS + (
+            "packages/page/react/scripts/check-package.mjs",
+            "packages/slide/react/tests/package/check.mjs",
+            "packages/slide/react/tests/package/cohort-policy.mjs",
+            "packages/slide/react/tests/package/prepare-gallery-cohort.mjs",
+            "packages/slide/react/tests/package/verify-installed-archive.mjs",
+            "packages/slide/react/tests/package/verify-retained-content.mjs",
+        ),
+        gates=("complete", "verify", "slide"),
+    ),
+    "SignalSafeSoftware/simulator": YarnRehearsal(
+        "8529d3b70f4a7495158c46e6ac3edb6fe1378c38567b7a601b8517e15aaff5b0",
+        PLANNED_INPUTS + ("scripts/smoke-consumer.mjs", "scripts/smoke-package-checks.mjs"),
+        verifier_job="plan",
+        gates=("complete", "consumers"),
+    ),
+    "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
+        "e770a83a28c7401902a766bbe4b0958a008091df2fe8fa379fe43979e46b6edf",
+        PLANNED_INPUTS + ("scripts/package-archive.mjs",),
+        verifier_job="plan",
+        gates=("complete", "consumers"),
+    ),
+}
+
+
+def rehearsal_digest(root: Path, workflows: dict[str, object], paths: tuple[str, ...]) -> str:
+    # Bind the whole workflow set, including local callers, and the exact reviewed
+    # helpers. A recognizable shell command alone cannot establish wrapper safety.
+    sources = {path: read_document(root, path) for path in paths}
+    for name in workflows:
+        path = f".github/workflows/{name}"
+        sources[path] = read_document(root, path)
+    return hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
+
+
+def verify_yarn_rehearsal(root: Path, repository: str) -> dict[str, object]:
+    require(repository in YARN_REHEARSALS, "no reviewed Yarn rehearsal for this repository")
+    profile = YARN_REHEARSALS[repository]
+    manifest = load_json(Path("package.json"), root)
+    require(manifest.get("private") is True, "workspace root must be private")
+    require(manifest.get("packageManager") == "yarn@4.19.0", "unexpected Yarn version")
+    check_npmrc(root)
+    workflows = read_workflows(root)
+    allowed = {"contents": "read", "pull-requests": "read"}
+    for filename, workflow in workflows.items():
+        source = json.dumps(workflow)
+        require(
+            not TOKEN_FALLBACK.search(source)
+            and not NAMED_CREDENTIAL.search(source)
+            and not re.search(r"YARN_NPM_AUTH|npmAuth(?:Token|Ident)", source, re.I),
+            f"{filename}: registry credentials forbidden",
+        )
+        for name, raw in jobs(workflow).items():
+            job = mapping(raw, name)
+            require(
+                permission(job, workflow).items() <= allowed.items(),
+                f"{filename}/{name}: only read access is permitted",
+            )
+            require(classify(job, workflow) is None, f"{filename}/{name}: publication is paused")
+    invocation(
+        job_at(workflows, "ci.yml", profile.verifier_job),
+        SOURCE_VERIFIER,
+        {"--root", "--repository", "--yarn-rehearsal"},
+        {"--policy"},
+        repository,
+    )
+    require_gates(job_at(workflows, "ci.yml", "release"), list(profile.gates), "Yarn replay")
+    actual = rehearsal_digest(root, workflows, profile.paths)
+    require(actual == profile.digest, f"unreviewed Yarn rehearsal sources: {actual}")
+    return {
+        "schemaVersion": 1,
+        "repository": repository,
+        "status": "passed",
+        "scope": "yarn-rehearsal-only",
+        "sourceSha256": actual,
+        "workflowsChecked": len(workflows),
+        "publishersChecked": 0,
+        "publish": False,
+    }
+
+
 def main(
     argv: list[str] | None = None, *, out: TextIO = sys.stdout, err: TextIO = sys.stderr
 ) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__,
+        allow_abbrev=False,
         epilog="Run from the repository root with --root . --policy .github/publishing-policy.json.",
     )
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--policy", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--policy", type=Path)
+    mode.add_argument("--yarn-rehearsal", action="store_true", help="Read-only source check only")
     parser.add_argument("--repository", required=True)
     args = parser.parse_args(argv)
     try:
         require(args.root == Path("."), "Run from the repository root and pass --root .")
-        require(
-            args.policy == POLICY_FILE,
-            f"Run from the repository root and pass --policy {POLICY_FILE}",
-        )
-        result = verify(Path.cwd(), POLICY_FILE, args.repository)
+        if args.yarn_rehearsal:
+            result = verify_yarn_rehearsal(Path.cwd(), args.repository)
+        else:
+            require(
+                args.policy == POLICY_FILE,
+                f"Run from the repository root and pass --policy {POLICY_FILE}",
+            )
+            result = verify(Path.cwd(), POLICY_FILE, args.repository)
     except (OSError, ValueError, YAMLError, RecursionError) as exc:
         print(f"Publishing source policy failed: {exc}", file=err)
         return 1

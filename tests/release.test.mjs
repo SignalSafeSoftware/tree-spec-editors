@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { approve, channel, diagnostics, prepare, replay } from '../scripts/release.mjs';
+import { approve, channel, diagnostics, packForConsumer, prepare, replay } from '../scripts/release.mjs';
 
 const repo = {full_name: 'owner/example'};
 function fixture(version, label, approval) {
@@ -67,14 +67,40 @@ test('Yarn rehearses only consumer-tested bytes and stages only an explicit requ
         const file = pkg.name.slice(1).replace('/', '-') + '-' + pkg.version + '.tgz';
         const archive = join(root, file);
         mkdirSync(join(root, 'package'));
-        writeFileSync(join(root, 'package/package.json'), JSON.stringify(pkg));
         writeFileSync(join(root, 'package/README.md'), 'Tested package');
-        execFileSync('/usr/bin/tar', ['-czf', archive, '-C', root, 'package/package.json', 'package/README.md'],
-            {env: {...process.env, COPYFILE_DISABLE: '1'}});
-        const sha256 = createHash('sha256').update(readFileSync(archive)).digest('hex');
-        const receipt = {packages: [{name: pkg.name, version: pkg.version, sha256}, {name: 'python-only'}]};
+        const hash = format => createHash(format).update(readFileSync(archive));
+        const seed = {...pkg, filename: file, integrity: 'invalid'};
+        function pack(manifest, extra = []) {
+            writeFileSync(join(root, 'package/package.json'), JSON.stringify(manifest));
+            execFileSync('/usr/bin/tar', ['-czf', archive, '-C', root, 'package/package.json', 'package/README.md', ...extra],
+                {env: {...process.env, COPYFILE_DISABLE: '1'}});
+        }
+        function convert() {
+            seed.integrity = 'sha512-' + hash('sha512').digest('base64');
+            return packForConsumer(root, seed);
+        }
+        pack(pkg);
+        assert.throws(() => packForConsumer(root, seed), /Invalid npm seed/);
+        pack({...pkg, scripts: {...pkg.scripts, prepack: 'exit 1'}});
+        assert.throws(convert, /Unexpected publishing hook/);
+        pack({...pkg, scripts: {...pkg.scripts, prepare: 'exit 1'}});
+        assert.throws(convert, /Unexpected npm hook/);
+        pack({...pkg, publishConfig: {access: 'public', registry: 'https://example.invalid'}});
+        assert.throws(convert, /Unexpected publish configuration/);
+        pack({...pkg, description: 'changed'});
+        assert.throws(convert, /manifest differs/);
+        writeFileSync(join(root, 'package/.npmrc'), 'registry=https://example.invalid');
+        pack(pkg, ['package/.npmrc']);
+        assert.throws(convert, /Unsafe archive member/);
+        pack(pkg, ['package/README.md']);
+        assert.throws(convert, /Duplicate archive member|regular package files/);
+        pack(pkg);
+        const seal = {name: pkg.name, version: pkg.version, filename: file, integrity: convert(), sha256: hash('sha256').digest('hex')};
+        const receipt = {publish: false, packages: [seal]};
         const env = {RUNNER_TEMP: root, GITHUB_REF: 'refs/heads/main', RELEASE_APPROVAL: 'none', RELEASE_CANDIDATE: ''};
         const dest = join(root, 'yarn-candidate');
+        assert.throws(() => prepare(root, {...receipt, publish: true}, env));
+        assert.throws(() => packForConsumer(root, {...seed, filename: '../other.tgz'}));
         prepare(root, receipt, env);
         assert(!existsSync(dest));
         env.RELEASE_CANDIDATE = pkg.name + '@' + pkg.version;
@@ -82,9 +108,29 @@ test('Yarn rehearses only consumer-tested bytes and stages only an explicit requ
         env.DIST_TAG = channel(pkg.version);
         env.RELEASE_APPROVAL = env.DIST_TAG === 'latest' ? 'production' : 'prerelease';
         prepare(root, receipt, env);
-        receipt.packages[0] = {name: pkg.name, version: pkg.version, files: {[file]: {sha256}}};
+        assert.deepEqual(readFileSync(join(dest, file)), readFileSync(archive));
         replay(dest, receipt, env);
+        assert.throws(() => replay(dest, {...receipt, packages: [{...seal, filename: 'other.tgz'}]}, env));
+        assert.throws(() => replay(dest, {...receipt, publish: true}, env));
+        writeFileSync(join(dest, 'extra'), '');
+        assert.throws(() => replay(dest, receipt, env), /Unexpected candidate/);
+        rmSync(join(dest, 'extra'));
+        rmSync(join(dest, file));
+        symlinkSync(archive, join(dest, file));
+        assert.throws(() => replay(dest, receipt, env), /regular archive/);
+        rmSync(join(dest, file));
+        writeFileSync(join(dest, file), readFileSync(archive));
         assert.throws(() => replay(dest, receipt, {...env, DIST_TAG: 'wrong'}));
+        const changed = readFileSync(archive);
+        // Change only gzip mtime. Even a valid receipt for equivalent contents
+        // cannot replace the canonical Yarn archive at replay.
+        changed[4] ^= 1;
+        writeFileSync(archive, changed);
+        writeFileSync(join(dest, file), changed);
+        seal.sha256 = hash('sha256').digest('hex');
+        assert.throws(() => replay(dest, receipt, env), /integrity changed/);
+        seal.integrity = 'sha512-' + hash('sha512').digest('base64');
+        assert.throws(() => replay(dest, receipt, env), /bytes differ/);
         writeFileSync(join(dest, file), 'tampered');
         assert.throws(() => replay(dest, receipt, env), /digest changed/);
     } finally {
