@@ -19,14 +19,14 @@ const packages = [
 const limit = 16 * 1024 * 1024;
 const digest = data => createHash('sha256').update(data).digest('hex');
 
-function matchRun(run, revision, runId, attempt) {
+function matchRun(run, revision, runId, attempt, event) {
     assert.equal(run.id, Number(runId));
     assert.equal(run.run_attempt, Number(attempt));
     assert.equal(run.repository.id, Number(repositoryID));
     assert.equal(run.head_repository.id, Number(repositoryID));
     assert.equal(run.head_sha, revision);
     assert.equal(run.head_branch, 'main');
-    assert.equal(run.event, 'push');
+    assert.equal(run.event, event);
     assert.equal(run.path, workflow);
     assert.equal(run.workflow_id, Number(workflowID));
     assert.equal(run.status, 'completed');
@@ -48,6 +48,47 @@ function checkedArtifact(item, revision, runId) {
 }
 
 export function collect(directory, revision, runId, attempt, execute = execFileSync) {
+    return collectRun(directory, revision, runId, attempt, execute, 'push');
+}
+
+export function collectDispatch(directory, revision, runId, execute = execFileSync) {
+    return collectRun(directory, revision, runId, '1', execute, 'workflow_dispatch');
+}
+
+function dispatchDetails(json, runPath, run, revision) {
+    assert.equal(run.actor.id, 13615806);
+    assert.equal(run.triggering_actor.id, run.actor.id);
+    assert.equal(run.conclusion, 'success');
+    const listing = json(runPath + '/attempts/1/jobs?per_page=100');
+    assert.equal(listing.jobs.length, listing.total_count);
+    const jobs = listing.jobs.map(job => {
+        assert.equal(job.run_id, run.id);
+        assert.equal(job.run_attempt, 1);
+        assert.equal(job.head_sha, revision);
+        assert.equal(job.status, 'completed');
+        assert.equal(job.conclusion, 'success');
+        return job.name;
+    }).sort();
+    const pulls = json('/commits/' + revision + '/pulls?per_page=100');
+    assert(pulls.length < 100);
+    const matches = pulls.filter(pr => pr.merged_at && pr.merge_commit_sha === revision && pr.base.ref === 'main');
+    assert.equal(matches.length, 1);
+    const number = matches[0].number;
+    assert(Number.isSafeInteger(number) && number > 0);
+    const pr = json('/pulls/' + number);
+    assert.equal(pr.number, number);
+    assert.equal(pr.base.repo.id, Number(repositoryID));
+    assert.equal(pr.head.repo.id, Number(repositoryID));
+    return {
+        actorId: String(run.actor.id), actor: run.actor.login, triggeringActor: run.triggering_actor.login,
+        createdAt: run.created_at, jobs,
+        pull: { number, merged: pr.merged, merge_commit_sha: pr.merge_commit_sha,
+            base: { ref: pr.base.ref, repo: { full_name: pr.base.repo.full_name } },
+            head: { repo: { full_name: pr.head.repo.full_name } }, labels: pr.labels.map(({ name }) => ({ name })) },
+    };
+}
+
+function collectRun(directory, revision, runId, attempt, execute, event) {
     assert.match(revision, /^[0-9a-f]{40}$/);
     for (const value of [runId, attempt]) {
         assert.match(value, /^[1-9]\d*$/);
@@ -66,7 +107,7 @@ export function collect(directory, revision, runId, attempt, execute = execFileS
     assert.equal(repo.archived, false);
     assert.equal(repo.fork, false);
     const run = json(runPath);
-    matchRun(run, revision, runId, attempt);
+    matchRun(run, revision, runId, attempt, event);
     const main = json('/branches/main');
     assert.equal(main.protected, true);
     assert.equal(main.commit.sha, revision);
@@ -79,7 +120,9 @@ export function collect(directory, revision, runId, attempt, execute = execFileS
     const save = (name, data) => writeFileSync(join(directory, name), data, { flag: 'wx', mode: 0o600 });
     const artifacts = {};
     const ids = new Set();
+    const dispatch = event === 'workflow_dispatch';
     const slots = {
+        ...(dispatch ? { candidate: 'yarn-candidate-' + runId + '-' + attempt } : {}),
         ...Object.fromEntries(packages.map(slug => [slug, 'candidate-' + slug + '-' + revision])),
         receipt: 'rehearsal-' + runId + '-' + attempt,
         scan: 'sonar-completion-' + runId + '-' + attempt,
@@ -99,7 +142,8 @@ export function collect(directory, revision, runId, attempt, execute = execFileS
     // Write the context last. A partial download never creates a usable evidence set.
     const context = JSON.stringify({
         repository, repositoryID, ownerID, revision, tree, runId, runAttempt: attempt, workflow, workflowID,
-        event: 'push', ref: 'refs/heads/main', conclusion: run.conclusion, artifacts,
+        event, ref: 'refs/heads/main', conclusion: run.conclusion, artifacts,
+        ...(dispatch ? { approval: dispatchDetails(json, runPath, run, revision) } : {}),
     });
     save('context.json', context);
     return digest(context);

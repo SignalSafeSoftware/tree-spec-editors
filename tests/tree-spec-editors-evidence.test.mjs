@@ -1,78 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
-import { statement } from '../scripts/tree-spec-editors-evidence.mjs';
+import { dispatchInput, privateTransfer, statement } from '../scripts/tree-spec-editors-evidence.mjs';
+import { bundle, dispatchFixture, revision, sha } from './dispatch-fixture.mjs';
 import { paths, read } from '../scripts/workspaces.mjs';
 
 const first = Object.keys(paths)[0];
-const sha = data => createHash('sha256').update(data).digest('hex');
-const git = ref => execFileSync('git', ['rev-parse', ref], { encoding: 'utf8' }).trim();
-const revision = git('HEAD');
-const tree = git('HEAD^{tree}');
 const cli = (...args) => execFileSync(process.execPath, ['scripts/private-provenance.mjs', ...args],
     { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, PATH: '' } }).trim();
-
-function bundle(t) {
-    const base = mkdtempSync(join(tmpdir(), 'tree-spec-editors-observe-'));
-    t.after(() => rmSync(base, { recursive: true, force: true }));
-    const directory = join(base, 'bundle');
-    mkdirSync(directory);
-    const context = {
-        repository: 'SignalSafeSoftware/tree-spec-editors', repositoryID: '1503420474', ownerID: '274973613',
-        revision, tree, runId: '12', runAttempt: '1', workflow: '.github/workflows/ci.yml', workflowID: '460518358',
-        event: 'push', ref: 'refs/heads/main', conclusion: 'failure', artifacts: {},
-    };
-    const receipt = { revision, runId: '12', runAttempt: '1', publish: false, packages: [] };
-    const scan = {
-        project: 'SignalSafeSoftware_tree-spec-editors', scope: { branch: 'main' }, revision,
-        revisionEvidence: { isMain: true, commit: { sha: revision } },
-        task: { analysisId: 'scan', status: 'SUCCESS' }, analysisId: 'scan', qualityGate: { status: 'OK' },
-        failures: ['open finding'], measures: { sca_count_any_issue: '1' }, dependencyRisks: [{ status: 'OPEN' }, { status: 'SAFE' }, { status: 'FIXED' }],
-    };
-    const artifacts = {};
-    const reports = read('sonar-coverage.json').reports;
-    for (const [slot, path] of Object.entries(paths)) {
-        const { name, version } = read(path + '/package.json');
-        const filename = 'signalsafe-' + slot + '-' + version + '.tgz';
-        const bytes = 'test-' + slot;
-        const items = artifacts[slot] = {
-            [filename]: bytes, 'revision.txt': revision + '\n', 'run.txt': '12/1\n',
-        };
-        for (const file of reports.filter(file => file.startsWith(path + '/'))) {
-            items['reports' + file.slice(path.length)] = 'coverage';
-        }
-        items.SHA256SUMS = Object.entries(items).map(([file, data]) =>
-            sha(data) + '  ' + (file === filename ? './' : '') + file + '\n').join('');
-        const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
-        receipt.packages.push({ name, version, status: 'occupied', tag: slot + '/v' + version,
-            filename, sha256: sha(bytes), integrity });
-    }
-    function seal() {
-        artifacts.receipt = { 'rehearsal.json': JSON.stringify(receipt) };
-        artifacts.scan = { 'sonar-verification.json': JSON.stringify(scan) };
-        let index = 0;
-        for (const [slot, items] of Object.entries(artifacts)) {
-            const cwd = join(base, slot);
-            mkdirSync(cwd);
-            for (const [name, bytes] of Object.entries(items)) {
-                mkdirSync(dirname(join(cwd, name)), { recursive: true });
-                if (bytes === null) symlinkSync('other', join(cwd, name));
-                else writeFileSync(join(cwd, name), bytes);
-            }
-            const file = join(directory, slot + '.zip');
-            execFileSync('zip', ['-qy', file, ...Object.keys(items)], { cwd });
-            context.artifacts[slot] = { id: String(++index), digest: 'sha256:' + sha(readFileSync(file)) };
-        }
-        const raw = JSON.stringify(context);
-        writeFileSync(join(directory, 'context.json'), raw);
-        return sha(raw);
-    }
-    return { directory, receipt, scan, artifacts, context, seal, output: join(base, 'observation') };
-}
 
 test('CLI signs the entire family offline, preserving the failed run and withholding publication', t => {
     const { directory, output, seal } = bundle(t);
@@ -142,5 +80,85 @@ test('a matching ZIP digest alone cannot establish the source, run, package or s
         change(b);
         const pin = b.seal();
         assert.throws(() => statement(b.directory, pin), String(change));
+    }
+});
+
+// Platform owns the canonical Yarn parser and signed decision. Exercise this adapter's
+// Git, approval and byte bindings with an isolated archive and a test metadata reader.
+function archive(_version, _channel, manifest) {
+    mkdirSync('package');
+    writeFileSync('package/package.json', JSON.stringify(manifest, null, 2));
+    const data = execFileSync('/usr/bin/tar', ['-czf', '-', 'package/package.json'], { env: { COPYFILE_DISABLE: '1' } });
+    return { approved: { archive: data } };
+}
+
+const filesSHA256 = sha(JSON.stringify(['package/package.json']));
+function metadata(input) {
+    const manifest = JSON.parse(execFileSync('/usr/bin/tar', ['-xzOf', '-', 'package/package.json'], { input }));
+    return { manifest, filesSHA256 };
+}
+
+const required = ['Required migration checks'];
+test('a dispatch binds the selected archive, all siblings and Git inputs without issuing a release', t => {
+    const prior = read('packages/core/package.json');
+    const b = dispatchFixture(t, required, archive);
+    const { directory, seal, policy, approved, manifest, context, hashes, receipt, scan } = b;
+    policy.filesSHA256 = filesSHA256;
+    policy.contextSHA256 = seal();
+    const { evidence, archives } = dispatchInput(directory, policy, metadata);
+    // Exercise the host boundary with a recorder. Only the tested bytes may reach either operation.
+    const authority = ({ readQualified }) => ({
+        issue: (files, request) => [readQualified(), files, request],
+        redeem: (proof, files, request) => [proof, files, request],
+    });
+    const service = privateTransfer(b.directory, { authority, metadata }, { loadPolicy: () => b.policy });
+    assert.deepEqual(service.issue('request'), [evidence, archives, 'request']);
+    assert.deepEqual(service.redeem('proof', 'request'), ['proof', archives, 'request']);
+    const slot = manifest.name.slice('@signalsafe/'.length);
+    const [{ name }] = evidence.pkg.files;
+    assert.deepEqual(archives, { [name]: approved.archive });
+    assert.equal(evidence.pkg.name, manifest.name);
+    assert.equal(evidence.pkg.slot, slot);
+    assert.deepEqual(evidence, {
+        context, yarn: 'yarn@4.19.0', inputs: hashes, scan, coverage: read('sonar-coverage.json'),
+        receipt, pkg: evidence.pkg, priorVersion: prior.version, previous: read('docs/release-baseline.json')[slot],
+    });
+    assert.throws(() => statement(directory, policy.contextSHA256), /Unexpected evidence files/);
+    assert.throws(() => dispatchInput(directory, { ...policy, filesSHA256: sha('other') }, metadata), /file list/);
+    assert.throws(() => dispatchInput(directory, policy, input =>
+        ({ ...metadata(input), manifest: prior })), /manifest differs/);
+});
+
+test('push observations cannot masquerade as approvals', t => {
+    const b = bundle(t);
+    assert.throws(() => dispatchInput(b.directory, { contextSHA256: b.seal() }, metadata), /Unexpected evidence files/);
+});
+
+test('reject an unchanged parent version even if the receipt claims it is unpublished', t => {
+    const b = dispatchFixture(t, required, archive, read('packages/core/package.json').version);
+    const policy = { ...b.policy, contextSHA256: b.seal(), filesSHA256 };
+    assert.throws(() => dispatchInput(b.directory, policy, metadata), /version change/);
+});
+
+test('reject ambiguous receipts and changes to the authorization, baseline, or selected bytes', async t => {
+    const cases = [
+        ['duplicate receipt keys', () => value => '{"publish":true,' + JSON.stringify(value).slice(1), /Noncanonical report/],
+        ['wrong event', b => { b.context.event = 'push'; }],
+        ['failed run', b => { b.context.conclusion = 'failure'; }],
+        ['missing job', b => { b.context.approval.jobs.pop(); }, /Incomplete required checks/],
+        ['different actor', b => { b.context.approval.actorId = '1'; }, /release owner/],
+        ['different label', b => { b.context.approval.pull.labels[0].name = 'release:next'; }, /matching release label/],
+        ['different Git inputs', b => { b.policy.inputsSHA256 = sha('other'); }, /Changed build inputs/],
+        ['different baseline', b => { b.receipt.packages.find(p => p.name === b.manifest.name).previous = {}; }],
+        ['substituted candidate', b => { b.artifacts.candidate[Object.keys(b.artifacts.candidate)[0]] = 'different'; },
+            /Candidate differs from tested bytes/],
+    ];
+    for (const [name, change, reason] of cases) {
+        await t.test(name, sub => {
+            const b = dispatchFixture(sub, required, archive);
+            b.policy.filesSHA256 = filesSHA256;
+            b.policy.contextSHA256 = b.seal(change(b));
+            assert.throws(() => dispatchInput(b.directory, b.policy, metadata), reason);
+        });
     }
 });

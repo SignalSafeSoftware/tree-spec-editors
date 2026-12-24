@@ -1371,16 +1371,19 @@ class YarnRehearsalTests(unittest.TestCase):
                     with self.assertRaisesRegex(checker.PolicyError, "missing dependency"):
                         check(self.root, repository)
 
-    def test_planned_rehearsals_bind_the_observer_and_its_checks(self):
-        for name in ("simulator", "tree-spec-editors"):
+    def test_family_rehearsals_bind_the_observer_and_its_checks(self):
+        for name in ("learning", "content-editors", "simulator", "tree-spec-editors"):
+            fixture = {"learning": "learning-fixture", "content-editors": "private-bundle"}.get(name, "dispatch-fixture")
             profile = checker.YARN_REHEARSALS["SignalSafeSoftware/" + name]
             inputs = [
                 f"scripts/collect-{name}.mjs", f"scripts/{name}-evidence.mjs",
                 "scripts/private-provenance.mjs", "scripts/private-signature.mjs",
                 f"tests/collect-{name}.test.mjs", f"tests/{name}-evidence.test.mjs",
-                "tests/private-signature.test.mjs", "scripts/audit-dependencies.mjs",
-                "tests/audit-dependencies.test.mjs", "tests/rehearse.test.mjs", "tests/release.test.mjs",
+                "tests/private-signature.test.mjs", f"tests/{fixture}.mjs",
             ]
+            if name in ("simulator", "tree-spec-editors"):
+                inputs.extend(["scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",
+                               "tests/rehearse.test.mjs", "tests/release.test.mjs"])
             if name == "simulator":
                 inputs.append("scripts/node-esm.mjs")
             for path in profile.paths:

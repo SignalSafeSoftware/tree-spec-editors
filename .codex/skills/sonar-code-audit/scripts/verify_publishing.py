@@ -1007,22 +1007,28 @@ EDITOR_INPUTS = YARN_INPUTS + (
 )
 
 
-def planned_inputs(name: str) -> tuple[str, ...]:
-    # Pin every script and test in the consumer job's private evidence check.
-    return EDITOR_INPUTS + (
-        "scripts/plan.mjs",
-        "tests/packed-consumer.sh",
-        "scripts/audit-dependencies.mjs",
+def evidence_inputs(name: str, fixture: str) -> tuple[str, ...]:
+    # The trusted host installs the shared authority separately. Pin the local reader and its tests here.
+    return (
         "scripts/private-provenance.mjs",
         "scripts/private-signature.mjs",
         f"scripts/collect-{name}.mjs",
         f"scripts/{name}-evidence.mjs",
-        "tests/audit-dependencies.test.mjs",
-        "tests/rehearse.test.mjs",
-        "tests/release.test.mjs",
         "tests/private-signature.test.mjs",
         f"tests/collect-{name}.test.mjs",
         f"tests/{name}-evidence.test.mjs",
+        f"tests/{fixture}.mjs",
+    )
+
+
+def planned_inputs(name: str) -> tuple[str, ...]:
+    return EDITOR_INPUTS + evidence_inputs(name, "dispatch-fixture") + (
+        "scripts/plan.mjs",
+        "tests/packed-consumer.sh",
+        "scripts/audit-dependencies.mjs",
+        "tests/audit-dependencies.test.mjs",
+        "tests/rehearse.test.mjs",
+        "tests/release.test.mjs",
     )
 
 
@@ -1032,15 +1038,15 @@ YARN_REHEARSALS = {
         PAIRED_INPUTS,
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "6a35c3cc11405c2d77fb2e19c9754278841af97876ed1881582740a1bed8c010",
-        PAIRED_INPUTS + (
+        "91c229e9fd65e11eeee7655b7245c7accfa095a36b1861309682a22b83a84c91",
+        PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
             ".github/actions/check-react/action.yml",
             ".github/actions/restore-build/action.yml",
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "5325009b3e8f3d8de2fc35c646752dc39b083a4d5ebf8ff19509dc716cedd0dc",
-        EDITOR_INPUTS + (
+        "6775f5eb39f7d5ba56917868e890502141ce0d3b858c6ba21a332dc86f24d001",
+        EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
             "packages/slide/react/tests/package/cohort-policy.mjs",
@@ -1051,7 +1057,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "c15882a366a1cf8828f2589d13265bb3028d4c46a3501d7dfd6d91ea38082514",
+        "90011650b17c36e72fab073a6ecfcf3795cf898daac5fa11fc8ed53421194bd2",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1061,7 +1067,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "5ae262130aad49833986c8d52335ff07819ed7bd84644f72ca2fc96a7925f368",
+        "fb7cd123afa3913f924162a400f2a49b4b17dbd26ec0b26364b868a514569800",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),

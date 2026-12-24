@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { paths } from '../scripts/workspaces.mjs';
-import { collect } from '../scripts/collect-tree-spec-editors.mjs';
+import { collect, collectDispatch } from '../scripts/collect-tree-spec-editors.mjs';
 
 const packages = Object.keys(paths);
 const revision = 'a'.repeat(40);
@@ -50,7 +50,7 @@ function fixture(t) {
         assert(Object.hasOwn(routes, path), path);
         return Buffer.from(JSON.stringify(routes[path]));
     };
-    return { directory, repo, main, run, artifacts, listing, read: () => collect(directory, revision, '53', '2', execute) };
+    return { execute, routes, directory, repo, main, run, artifacts, listing, read: () => collect(directory, revision, '53', '2', execute) };
 }
 
 test('private collection preserves the failed run, all original ZIPs and a separate context pin', t => {
@@ -95,6 +95,44 @@ test('reject substituted sources, expired, ambiguous or mismatched artifacts wit
         const source = fixture(t);
         change(source);
         assert.throws(source.read, assert.AssertionError, change.toString());
+        assert(!existsSync(join(source.directory, 'context.json')));
+    }
+});
+
+function dispatch(t) {
+    const { run, repo, artifacts, routes, listing, directory, execute } = fixture(t);
+    const actor = { id: 13615806, login: 'owner' };
+    Object.assign(run, { run_attempt: 1, event: 'workflow_dispatch', conclusion: 'success',
+        actor, triggering_actor: actor, created_at: '2026-12-22T09:00:00Z' });
+    for (const item of artifacts) item.name = item.name.replace('-53-2', '-53-1');
+    artifacts.push({ ...artifacts[0], id: 7, name: 'yarn-candidate-53-1', digest: 'sha256:' + sha(bytes(7)) });
+    listing.total_count++;
+    const job = { name: 'tree-spec-editor-core (Node 24)', run_id: 53, run_attempt: 1,
+        head_sha: revision, status: 'completed', conclusion: 'success' };
+    routes['/actions/runs/53/attempts/1/jobs?per_page=100'] = { total_count: 1, jobs: [job] };
+    const pr = { number: 9, merged_at: run.created_at, merged: true, merge_commit_sha: revision,
+        base: { ref: 'main', repo }, head: { repo }, labels: [{ name: 'release:stable' }] };
+    routes['/commits/' + revision + '/pulls?per_page=100'] = [pr, { merged_at: null }];
+    routes['/pulls/9'] = pr;
+    return { run, pr, directory, job, read: () => collectDispatch(directory, revision, '53', execute) };
+}
+
+test('dispatch collection binds owner, approval, completed jobs and the selected tarball', t => {
+    const { directory, read } = dispatch(t);
+    const pin = read();
+    const bytes = readFileSync(join(directory, 'context.json'));
+    assert.equal(pin, sha(bytes));
+    const { artifacts, approval } = JSON.parse(bytes);
+    assert.equal(artifacts.candidate.id, '7');
+    assert.deepEqual(approval.jobs, ['tree-spec-editor-core (Node 24)']);
+    assert.equal(approval.pull.number, 9);
+    for (const mutate of [
+        o => { o.run.triggering_actor = { id: 2 }; }, o => { o.pr.merged_at = null; },
+        o => { o.run.conclusion = 'failure'; }, o => { o.job.conclusion = 'skipped'; },
+    ]) {
+        const source = dispatch(t);
+        mutate(source);
+        assert.throws(source.read);
         assert(!existsSync(join(source.directory, 'context.json')));
     }
 });
