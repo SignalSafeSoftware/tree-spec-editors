@@ -16,7 +16,6 @@ MAX_JSON_BYTES = 1024 * 1024
 MAX_EVIDENCE_LENGTH = 64 * 1024
 MAX_PUBLISHERS = 256
 MAX_AGE = timedelta(days=7)
-FUTURE_TOLERANCE = timedelta(minutes=5)
 SOURCE = "authenticated-registry-management-ui"
 ARCHIVED_REPOSITORIES = frozenset({"tree-spec-learner-react"})
 PUBLISHER_FIELDS = frozenset(
@@ -105,7 +104,7 @@ def observation_time(value: object, now: datetime, require_fresh: bool) -> None:
     observed = datetime.fromisoformat(timestamp)
     if now.tzinfo is None or now.utcoffset() is None:
         raise InventoryError("Verification clock must be timezone aware")
-    if observed - now > FUTURE_TOLERANCE:
+    if observed > now:
         raise InventoryError("Registry inventory observation is in the future")
     if require_fresh and now - observed > MAX_AGE:
         raise InventoryError(

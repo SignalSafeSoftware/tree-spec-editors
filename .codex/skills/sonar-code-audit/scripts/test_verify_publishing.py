@@ -175,6 +175,14 @@ class SourcePolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(checker.PolicyError, message):
             self.fixture.verify()
 
+    def test_standalone_npm_policy_cannot_authorize_private_workspaces(self) -> None:
+        for repository in checker.YARN_REHEARSALS:
+            owner, name = repository.split("/")
+            for identity in (repository, f"{owner}/{name.upper()}"):
+                with self.subTest(repository=identity):
+                    self.fixture.policy["repository"] = identity
+                    self.assert_invalid("standalone npm publisher")
+
     def test_npm_and_cli(self) -> None:
         result = self.fixture.verify()
         self.assertEqual(result["publishersChecked"], 1)
@@ -263,6 +271,33 @@ class SourcePolicyTests(unittest.TestCase):
                 self.fixture.replace_job({**original, **change})
                 self.assert_invalid(message)
                 self.fixture.replace_job(original)
+
+    def test_private_python_projects_require_attestations(self) -> None:
+        self.make_pypi()
+        for name in ("platform", "learning"):
+            self.fixture.policy["repository"] = "SignalSafeSoftware/" + name
+            bindings = checker.sequence(self.fixture.policy["publishers"], "publishers")
+            self.fixture.policy["publishers"] = [
+                {**checker.mapping(bindings[0], "publisher"), "repository": name}
+            ]
+            job = self.fixture.job()
+            for inputs in (
+                {},
+                {"attestations": False},
+                {"attestations": "${{ inputs.attest }}"},
+                {"attestations": True, "Attestations": "false"},
+                {"attestations": True, "skip-existing": "true"},
+            ):
+                with self.subTest(name=name, inputs=inputs):
+                    step = {"uses": checker.PYPA_ACTION, "with": inputs}
+                    self.fixture.replace_job({**job, "steps": [step]})
+                    self.assert_invalid("attestations")
+            step = {
+                "uses": checker.PYPA_ACTION,
+                "with": {"attestations": True, "packages-dir": "dist/"},
+            }
+            self.fixture.replace_job({**job, "steps": [step]})
+            self.assertEqual(self.fixture.verify()["publishersChecked"], 1)
 
     def make_pypi(self) -> None:
         self.fixture.policy["publishers"] = [

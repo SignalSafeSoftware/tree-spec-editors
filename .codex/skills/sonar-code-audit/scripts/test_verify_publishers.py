@@ -89,7 +89,7 @@ class InventoryTests(unittest.TestCase):
         self.verify()
 
     def test_exact_freshness_and_future_boundaries(self) -> None:
-        for offset in (-verifier.MAX_AGE, verifier.FUTURE_TOLERANCE):
+        for offset in (-verifier.MAX_AGE, timedelta(microseconds=-1), timedelta()):
             with self.subTest(offset=offset):
                 self.observed["observedAt"] = (NOW + offset).isoformat()
                 self.verify()
@@ -99,7 +99,7 @@ class InventoryTests(unittest.TestCase):
     def test_stale_and_future_are_rejected(self) -> None:
         for offset, error in (
             (-verifier.MAX_AGE - timedelta(microseconds=1), "older than seven"),
-            (verifier.FUTURE_TOLERANCE + timedelta(microseconds=1), "future"),
+            (timedelta(microseconds=1), "future"),
         ):
             self.observed["observedAt"] = (NOW + offset).isoformat()
             with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, error):
@@ -110,7 +110,7 @@ class InventoryTests(unittest.TestCase):
         verifier.validate_inventory(
             self.expected, self.observed, NOW, REPOSITORY, require_fresh=False
         )
-        self.observed["observedAt"] = (NOW + timedelta(minutes=6)).isoformat()
+        self.observed["observedAt"] = (NOW + timedelta(microseconds=1)).isoformat()
         with self.assertRaisesRegex(ValueError, "future"):
             verifier.validate_inventory(
                 self.expected, self.observed, NOW, REPOSITORY, require_fresh=False
