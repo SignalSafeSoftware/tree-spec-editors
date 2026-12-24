@@ -1371,6 +1371,30 @@ class YarnRehearsalTests(unittest.TestCase):
                     with self.assertRaisesRegex(checker.PolicyError, "missing dependency"):
                         check(self.root, repository)
 
+    def test_planned_rehearsals_bind_the_observer_and_its_checks(self):
+        for name in ("simulator", "tree-spec-editors"):
+            profile = checker.YARN_REHEARSALS["SignalSafeSoftware/" + name]
+            inputs = [
+                f"scripts/collect-{name}.mjs", f"scripts/{name}-evidence.mjs",
+                "scripts/private-provenance.mjs", "scripts/private-signature.mjs",
+                f"tests/collect-{name}.test.mjs", f"tests/{name}-evidence.test.mjs",
+                "tests/private-signature.test.mjs", "scripts/audit-dependencies.mjs",
+                "tests/audit-dependencies.test.mjs", "tests/rehearse.test.mjs", "tests/release.test.mjs",
+            ]
+            if name == "simulator":
+                inputs.append("scripts/node-esm.mjs")
+            for path in profile.paths:
+                source = self.root / path
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_bytes(b"reviewed\n")
+            workflows = checker.read_workflows(self.root)
+            digest = checker.rehearsal_digest(self.root, workflows, profile.paths)
+            for path in inputs:
+                with self.subTest(repository=name, path=path):
+                    source = self.root / path
+                    source.write_bytes(b"reviewed\r\n")
+                    self.assertNotEqual(checker.rehearsal_digest(self.root, workflows, profile.paths), digest)
+                    source.write_bytes(b"reviewed\n")
 
     def test_paused_result_cannot_authorize_a_publisher(self):
         out = io.StringIO()

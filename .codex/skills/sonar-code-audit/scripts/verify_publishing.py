@@ -87,9 +87,10 @@ def unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def read_document(root: Path, path: str) -> str:
     with repository_file(root, path) as stream:
-        value = stream.read(MAX_DOCUMENT_BYTES + 1)
-    require(len(value.encode("utf-8")) <= MAX_DOCUMENT_BYTES, "document exceeds one MiB limit")
-    return value
+        # Preserve the reviewed line endings when hashing workflow and helper sources.
+        data = stream.buffer.read(MAX_DOCUMENT_BYTES + 1)
+    require(len(data) <= MAX_DOCUMENT_BYTES, "document exceeds one MiB limit")
+    return data.decode("utf-8")
 
 
 def load_json(path: Path, root: Path | None = None) -> dict[str, object]:
@@ -1004,7 +1005,27 @@ EDITOR_INPUTS = YARN_INPUTS + (
     "scripts/rehearse.mjs",
     "scripts/workspaces.mjs",
 )
-PLANNED_INPUTS = EDITOR_INPUTS + ("scripts/plan.mjs", "tests/packed-consumer.sh")
+
+
+def planned_inputs(name: str) -> tuple[str, ...]:
+    # Pin every script and test in the consumer job's private evidence check.
+    return EDITOR_INPUTS + (
+        "scripts/plan.mjs",
+        "tests/packed-consumer.sh",
+        "scripts/audit-dependencies.mjs",
+        "scripts/private-provenance.mjs",
+        "scripts/private-signature.mjs",
+        f"scripts/collect-{name}.mjs",
+        f"scripts/{name}-evidence.mjs",
+        "tests/audit-dependencies.test.mjs",
+        "tests/rehearse.test.mjs",
+        "tests/release.test.mjs",
+        "tests/private-signature.test.mjs",
+        f"tests/collect-{name}.test.mjs",
+        f"tests/{name}-evidence.test.mjs",
+    )
+
+
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
         "01a828df68a51caa967f20c3d0c56fa4211b1793d6aee3bc2207c5b980a26496",
@@ -1030,14 +1051,18 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "df5e753e8f864742079ef0800f7f23c5eff83a45c9892c63bf1118d088986627",
-        PLANNED_INPUTS + ("scripts/smoke-consumer.mjs", "scripts/smoke-package-checks.mjs"),
+        "c15882a366a1cf8828f2589d13265bb3028d4c46a3501d7dfd6d91ea38082514",
+        planned_inputs("simulator") + (
+            "scripts/smoke-consumer.mjs",
+            "scripts/smoke-package-checks.mjs",
+            "scripts/node-esm.mjs",
+        ),
         verifier_job="plan",
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "24f762f6ec7e7fbecfc72a680907fe7c78e7eb01118fc4aff8efb456a74c603a",
-        PLANNED_INPUTS + ("scripts/package-archive.mjs",),
+        "5ae262130aad49833986c8d52335ff07819ed7bd84644f72ca2fc96a7925f368",
+        planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),
     ),
