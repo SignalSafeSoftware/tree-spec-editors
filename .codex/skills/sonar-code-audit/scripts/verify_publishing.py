@@ -1010,7 +1010,7 @@ class YarnRehearsal:
     gates: tuple[str, ...] = ("complete", "verify")
 
 
-YARN_INPUTS = (".yarnrc.yml", "scripts/release.mjs", "tests/rehearse-release.sh")
+YARN_INPUTS = (".yarnrc.yml", "scripts/check-paths.mjs", "tests/check-paths.test.mjs", "scripts/release.mjs", "tests/rehearse-release.sh")
 PAIRED_INPUTS = YARN_INPUTS + (
     ".github/actions/setup/action.yml",
     "scripts/rehearse.py",
@@ -1052,18 +1052,18 @@ def planned_inputs(name: str) -> tuple[str, ...]:
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "01a828df68a51caa967f20c3d0c56fa4211b1793d6aee3bc2207c5b980a26496",
+        "7bf14f8f4b3b8862a3ec8038ef95e935db7772e7d2de3a5ce151cf2942c46ad8",
         PAIRED_INPUTS,
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "03d9cf527324da142bf25f0da28b51d1070594b9df5ee85e5f0ee69076a4a43e",
+        "e154c1aaaed8819e8b1d8db379ec3f3a3ab755f17a406d1baaebb6b4b96ab014",
         PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
             ".github/actions/check-react/action.yml",
             ".github/actions/restore-build/action.yml",
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "6775f5eb39f7d5ba56917868e890502141ce0d3b858c6ba21a332dc86f24d001",
+        "82035a69f80e1a0cb8691d7150bbd9a0b18722d3d92f8b8810e305b4547b53a5",
         EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
@@ -1075,7 +1075,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "90011650b17c36e72fab073a6ecfcf3795cf898daac5fa11fc8ed53421194bd2",
+        "be0432493e2ee05e6b9d6baf8a7d41004962d608b02aa2d346c50f38a157c8cb",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1085,7 +1085,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "fb7cd123afa3913f924162a400f2a49b4b17dbd26ec0b26364b868a514569800",
+        "023e5911cb8015af8cf30fc049fa6ca4b6a06e0ac326773cf600f791c08d82a5",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),

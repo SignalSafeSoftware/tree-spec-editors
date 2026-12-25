@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, lstatSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, lstatSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve } from 'node:path';
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const byName = (left, right) => left.localeCompare(right, 'en');
@@ -71,17 +71,52 @@ function verifiedArchive(directory, pkg) {
     return data;
 }
 
-function extract(archive, destination) {
-    const entries = flag => execFileSync('/usr/bin/tar', [flag, archive], {encoding: 'utf8'}).trimEnd().split('\n');
-    const files = entries('-tzf');
-    assert(entries('-tvzf').every(line => line.startsWith('-')), 'Only regular package files are allowed');
-    assert.equal(new Set(files).size, files.length, 'Duplicate archive member');
+// Validate actual member names independently of the packers' glob matching.
+export function packageFiles(members, rules) {
+    const files = members.map(name => {
+        assert.match(name, /^package\//, 'Expected package root');
+        assert.doesNotMatch(name, /[\p{Cc}\p{Cs}\u2028\u2029\\:]/u, 'Unsafe archive member');
+        assert.doesNotMatch(name, /\/(?:[./ ]|$)|[. ](?:\/|$)/, 'Unsafe archive member');
+        return name.slice(8);
+    });
+    const keys = files.map(file => file.normalize('NFC').toLowerCase());
+    assert.equal(new Set(keys).size, files.length, 'Duplicate archive member');
+    assert(files.includes('package.json'), 'Missing package manifest');
+    const directories = new Set(['dist', 'docs', 'gallery-dist']);
+    const allowed = ['package.json', ...rules.filter(rule => !rule.startsWith('!'))]
+        .map(rule => directories.has(rule) ? rule + '/**' : rule);
+    const denied = rules.filter(rule => rule.startsWith('!')).map(rule => rule.slice(1));
     for (const file of files) {
-        assert(file.startsWith('package/'));
-        assert.doesNotMatch(file, /(^|\/)(?:\.\.?|\.yarnrc\.yml|\.npmrc|\.yarn|\.env\.yarn|\.git)(?:\/|$)/, 'Unsafe archive member');
+        const matches = rule => posix.matchesGlob(file, rule);
+        assert(!denied.some(rule => matches(rule) || file.startsWith(rule + '/')), 'Excluded archive member');
+        assert(allowed.some(matches), 'File outside workspace allowlist');
     }
-    execFileSync('/usr/bin/tar', ['-xzf', archive, '-C', destination, '--strip-components=1']);
-    return files.map(file => file.slice(8)).toSorted(byName);
+    return files;
+}
+
+function extract(archive, destination, rules) {
+    // One parser for names and contents. Never split a tar listing on newlines
+    // or let an archive supply extraction paths, links or file permissions.
+    const scratch = mkdtempSync(join(dirname(archive), 'members-'));
+    const members = JSON.parse(execFileSync('/usr/bin/python3', ['-IS', '-c', `
+import json, shutil, sys, tarfile
+with tarfile.open(sys.argv[1], 'r:gz') as archive:
+    for index, member in enumerate(archive):
+        if member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or member.linkname or member.issparse():
+            print("null")
+            sys.exit(0)
+        with archive.extractfile(member) as source, open(str(index), "xb") as output:
+            shutil.copyfileobj(source, output)
+    print(json.dumps(archive.getnames()))
+`, archive], {cwd: scratch, env: {TMPDIR: scratch}, encoding: 'utf8'}));
+    assert(members, 'Only regular package files are allowed');
+    const files = packageFiles(members, rules);
+    for (const [index, file] of files.entries()) {
+        const path = join(destination, file);
+        mkdirSync(dirname(path), {recursive: true});
+        renameSync(join(scratch, String(index)), path);
+    }
+    return files.toSorted(byName);
 }
 
 function workspace(root, pkg) {
@@ -137,7 +172,7 @@ function checkYarn(cwd, pkg, files, tag, work) {
     mkdirSync(compare);
     const pack = yarn(['pack', '--out', output, '--json']);
     process.stderr.write(diagnostics([...lines, ...pack.split('\n')]).join('\n'));
-    assert.deepEqual(extract(output, compare), files);
+    assert.deepEqual(extract(output, compare, read(join(cwd, 'package.json')).files), files);
     for (const file of files) {
         const load = file === 'package.json' ? read : readFileSync;
         assert.deepEqual(load(join(compare, file)), load(join(cwd, file)), 'Repacked file changed: ' + file);
@@ -145,7 +180,7 @@ function checkYarn(cwd, pkg, files, tag, work) {
     return readFileSync(output);
 }
 
-function packCandidate(bytes, pkg, tag) {
+function packCandidate(bytes, pkg, tag, seedFiles) {
     assert.equal(channel(pkg.version), tag);
     const work = mkdtempSync(join(tmpdir(), 'yarn-preview-'));
     try {
@@ -153,7 +188,8 @@ function packCandidate(bytes, pkg, tag) {
         const source = read(join(cwd, 'package.json'));
         const archive = join(work, 'input.tgz');
         writeFileSync(archive, bytes, {flag: 'wx'});
-        const files = extract(archive, cwd);
+        const files = extract(archive, cwd, source.files);
+        if (seedFiles) assert.deepEqual(files, seedFiles, 'Unexpected npm seed file list');
         const packed = read(join(cwd, 'package.json'));
         assert.equal(identity(packed), identity(pkg));
         for (const hook of ['prepack', 'postpack', 'prepublish', 'publish', 'postpublish']) {
@@ -179,7 +215,8 @@ export function packForConsumer(directory, packed) {
     assert(lstatSync(archive).isFile());
     const seed = readFileSync(archive);
     assert.equal(integrity(seed), packed.integrity, 'Invalid npm seed');
-    const data = packCandidate(seed, packed, channel(packed.version));
+    const expected = packed.files.map(file => file.path).toSorted(byName);
+    const data = packCandidate(seed, packed, channel(packed.version), expected);
     writeFileSync(archive, data);
     return integrity(data);
 }

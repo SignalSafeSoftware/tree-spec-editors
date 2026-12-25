@@ -114,11 +114,14 @@ jobs:
           else
             yarn run typecheck
             yarn run build
+            node "$GITHUB_WORKSPACE/scripts/check-paths.mjs"
           fi
           if [[ $PACKAGE_SLUG == tree-spec-editor && ${{ matrix.node }} == 22 ]]; then export LIBRARY_TESTS_ONLY=1; fi
           yarn run test:coverage
       - name: Verify the packed public interface
-        run: yarn run smoke:package
+        run: |
+          node "$GITHUB_WORKSPACE/scripts/check-paths.mjs"
+          yarn run smoke:package
       - name: Qualify the isolated React 18 cohort
         if: matrix.package == 'tree-spec-editor' || matrix.package == 'tree-spec-editor-react'
         env:
@@ -151,7 +154,9 @@ jobs:
           npm run lint
           npm run typecheck
           npm run build
+          node "$GITHUB_WORKSPACE/scripts/check-paths.mjs" "$cohort"
           npm run test:coverage
+          node "$GITHUB_WORKSPACE/scripts/check-paths.mjs" "$cohort"
           npm run smoke:package
       - name: Verify showcase, documentation and packed layout in Chromium
         if: matrix.package == 'tree-spec-editor-react' || (matrix.node == 24 && matrix.package != 'tree-spec-editor-core')
@@ -159,6 +164,7 @@ jobs:
           case "$PACKAGE_SLUG" in
             tree-spec-editor)
               npm --prefix showcase run build
+              node "$GITHUB_WORKSPACE/scripts/check-paths.mjs"
               node showcase/node_modules/@playwright/test/cli.js install --with-deps chromium
               npm --prefix showcase test
               ;;
@@ -199,6 +205,7 @@ jobs:
               cp "$file" "$destination"
             done
           git rev-parse HEAD > "$RUNNER_TEMP/candidate/revision.txt"
+          node "$GITHUB_WORKSPACE/scripts/check-paths.mjs"
           npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP/candidate" > "$RUNNER_TEMP/seed.json"
           cd "$GITHUB_WORKSPACE"
           node --input-type=module <<'NODE'
@@ -279,7 +286,7 @@ jobs:
           yarn lint scripts tests
           yarn dedupe --check
           yarn npm audit --all --recursive
-          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/check-paths.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/check-paths.test.mjs tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
           npm run audit:dependencies
       - name: Verify the selected archives together with both React peers
         env:

@@ -41,6 +41,7 @@ runs:
         OWNER: ${{ inputs.owner }}
       run: |
         set -euo pipefail
+        node scripts/check-paths.mjs
         yarn install --immutable --mode=skip-build
         # Validate the installed graph for this Node matrix entry, including dev tools.
         query=('[engines]')
@@ -63,3 +64,4 @@ runs:
         if [[ $OWNER == all || $OWNER == tree-spec-editor ]] && [[ $(node -p 'process.versions.node.split(".")[0]') == 24 ]]; then
           npm ci --prefix packages/editor/react/showcase --ignore-scripts --strict-peer-deps --engine-strict
         fi
+        node scripts/check-paths.mjs

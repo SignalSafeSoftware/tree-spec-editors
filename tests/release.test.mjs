@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { approve, channel, diagnostics, packForConsumer, prepare, replay } from '../scripts/release.mjs';
+import { approve, channel, diagnostics, packageFiles, packForConsumer, prepare, replay } from '../scripts/release.mjs';
 
 const repo = {full_name: 'owner/example'};
 function fixture(version, label, approval) {
@@ -59,6 +59,25 @@ test('Yarn diagnostics remain visible alongside file progress', () => {
     assert.deepEqual(diagnostics(['{"file":"README.md"}', warning]), [warning]);
 });
 
+test('package members follow workspace rules and preserve unambiguous names', () => {
+    const manifest = 'package/package.json';
+    const rules = ['dist', 'src/**/*.css', 'docs', '!docs/examples', 'README.md'];
+    const paths = ['dist/index.js', 'src/theme/base.css', 'docs/guide.md'];
+    const check = (...names) => packageFiles([manifest, ...names.map(file => 'package/' + file)], rules);
+    assert.deepEqual(check(...paths), ['package.json', ...paths]);
+    for (const name of ['dist//file', 'dist/./file', 'dist/../file', 'dist\\file', 'dist/.env', 'dist/file.']) {
+        assert.throws(() => check(name), /Unsafe archive member/);
+    }
+    for (const name of ['src/private.js', 'README.md/nested', 'external.js']) {
+        assert.throws(() => check(name), /outside workspace allowlist/);
+    }
+    assert.throws(() => check('docs/examples/test.md'), /Excluded archive member/);
+    assert.throws(() => check('docs/examples'), /Excluded archive member/);
+    assert.throws(() => check('dist/A', 'dist/a'), /Duplicate archive member/);
+    assert.throws(() => packageFiles(['other/package.json'], rules), /Expected package root/);
+    assert.throws(() => packageFiles([], rules), /Missing package manifest/);
+});
+
 test('Yarn rehearses only consumer-tested bytes and stages only an explicit request', () => {
     const root = mkdtempSync(join(tmpdir(), 'release-fixture-'));
     try {
@@ -69,7 +88,7 @@ test('Yarn rehearses only consumer-tested bytes and stages only an explicit requ
         mkdirSync(join(root, 'package'));
         writeFileSync(join(root, 'package/README.md'), 'Tested package');
         const hash = format => createHash(format).update(readFileSync(archive));
-        const seed = {...pkg, filename: file, integrity: 'invalid'};
+        const seed = {...pkg, filename: file, integrity: 'invalid', files: [{path: 'package.json'}, {path: 'README.md'}]};
         function pack(manifest, extra = []) {
             writeFileSync(join(root, 'package/package.json'), JSON.stringify(manifest));
             execFileSync('/usr/bin/tar', ['-czf', archive, '-C', root, 'package/package.json', 'package/README.md', ...extra],
@@ -94,7 +113,21 @@ test('Yarn rehearses only consumer-tested bytes and stages only an explicit requ
         assert.throws(convert, /Unsafe archive member/);
         pack(pkg, ['package/README.md']);
         assert.throws(convert, /Duplicate archive member|regular package files/);
+        for (const separator of ['\r', '\n', '\u2028', '\u2029']) {
+            const name = 'package/README' + separator + 'copy.md';
+            writeFileSync(join(root, name), 'unexpected');
+            pack(pkg, [name]);
+            assert.throws(convert, /Unsafe archive member/);
+        }
+        symlinkSync('README.md', join(root, 'package/link'));
+        linkSync(join(root, 'package/README.md'), join(root, 'package/hardlink'));
+        for (const link of ['package/link', 'package/hardlink']) {
+            pack(pkg, [link]);
+            assert.throws(convert, /regular package files/);
+        }
         pack(pkg);
+        seed.integrity = 'sha512-' + hash('sha512').digest('base64');
+        assert.throws(() => packForConsumer(root, {...seed, files: []}), /seed file list/);
         const seal = {name: pkg.name, version: pkg.version, filename: file, integrity: convert(), sha256: hash('sha256').digest('hex')};
         const receipt = {publish: false, packages: [seal]};
         const env = {RUNNER_TEMP: root, GITHUB_REF: 'refs/heads/main', RELEASE_APPROVAL: 'none', RELEASE_CANDIDATE: ''};
