@@ -32,7 +32,17 @@ jobs:
       paths: ${{ steps.select.outputs.paths }}
     steps:
       - name: Require private verification in the owning repository
-        if: github.repository != 'SignalSafeSoftware/tree-spec-editors' || !github.event.repository.private || github.event.repository.fork
+        if: >-
+          github.repository != 'SignalSafeSoftware/tree-spec-editors' || github.repository_id != '1503420474' ||
+          !github.event.repository.private || github.event.repository.fork ||
+          (github.ref == 'refs/heads/main' && !github.ref_protected)
+        run: exit 1
+      - name: Restrict off-main scans to the owner and a separately authorized branch
+        if: >-
+          github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
+          (github.ref_type != 'branch' || github.actor_id != '13615806' ||
+           github.triggering_actor != github.actor || github.run_attempt != '1' ||
+           inputs.release_approval != 'none' || inputs.release_candidate != '')
         run: exit 1
       - name: Require a full rehearsal for release approval
         if: github.event_name == 'workflow_dispatch' && inputs.package != '' && (inputs.release_candidate != '' || (inputs.release_approval || 'none') != 'none')
@@ -252,8 +262,11 @@ jobs:
     if: needs.plan.outputs.packages != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment:
+      name: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && 'sonar-verification' || 'pr-checks' }}
+      deployment: false
     env:
-      RUN_SONAR: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') }}
+      RUN_SONAR: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

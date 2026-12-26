@@ -1061,7 +1061,7 @@ def planned_inputs(name: str) -> tuple[str, ...]:
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "d16b8e387e53478e18218658ba115dd186a525bd754673ec2468f9c1b0560805",
+        "4149f4f67233f4d5d6cd8018b8b8c8f4716f434d1c2a266102ad3da96636ab9f",
         PAIRED_INPUTS + evidence_inputs("platform", "platform-fixture") + (
             "scripts/private-profile.mjs", "scripts/private-release.mjs",
             "scripts/private-decision.mjs", "scripts/private-target.mjs", "scripts/transfer.mjs",
@@ -1069,7 +1069,7 @@ YARN_REHEARSALS = {
         ),
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "eccb534d45f454d5b89643e7a607d5aa97ffa5dad7ac0dfc2c35c8c52c082689",
+        "f88b44c86593b6d731f2ee2fe7558847d6b34350269c377c112fa760811c6f1f",
         PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
             "scripts/prepare-page.mjs",
             "tests/prepare-page.test.mjs",
@@ -1078,7 +1078,7 @@ YARN_REHEARSALS = {
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "0aceab8cb5263af20f08fe3c47bbe8a1cdb3b04c58b1fe2019be45ab68a810d7",
+        "0928ab04bc7bc56fcbc18d47fcdce7b6fc35fdfc8ecfc8f1a7091a9b59997bc2",
         EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
@@ -1090,7 +1090,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "ac9360c537a13b21308baac63c69c05f140d8255c24bd0d2e1eb39c69d715540",
+        "0998a84cb0f9898103e3ce46093c6872ddf50a99e34178d95ad98fe507baeb9c",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1100,7 +1100,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "c892334d783786c764a5686040baa7143a25b84464dd74bea1563955cc76b129",
+        "79c210394ddafda7af144c00757367d24a909bc767ea22917d4632c5ebe1b2ef",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),

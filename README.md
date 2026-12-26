@@ -37,13 +37,18 @@ Run library scripts with `yarn workspace @signalsafe/tree-spec-editor-core typec
 
 [Prepare the patched matcher](docs/dependency-patches.md#isolated-npm-fixtures) at the repository root first. On Node 24, install the standalone registry consumer with `npm ci --prefix packages/editor/react/showcase --ignore-scripts --engine-strict --strict-peer-deps` before running the gallery suite. The showcase exercises published packages independently of workspace links. Keep the separate React 18 qualification installs outside the workspace.
 
-The [verification workflow](.github/workflows/ci.yml) builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Main pushes and manual branch runs require a provisioned SonarCloud project, the PACKAGES_SONAR_TOKEN scan secret and a project-specific SONAR_READ_TOKEN with Browse permission. Dispatch verification on a reviewed branch before merging. Pull request runs receive no scan credentials.
+The [verification workflow](.github/workflows/ci.yml) builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Main pushes and manual branch runs require a provisioned SonarCloud project, the PACKAGES_SONAR_TOKEN scan secret and a project-specific SONAR_READ_TOKEN with Browse permission. Keep the `sonar-verification` environment restricted to protected main.
+For an approved pre-merge scan, verify the exact revision and temporarily
+allow only that branch. The owner must start a fresh verification with
+no release approval or candidate. Remove the rule immediately after the
+scan and verify main-only access. PR jobs do not request a scan. Keep both
+Sonar credentials in the protected environment before public use.
 
 ## Rehearse releases
 
 Use the [registry baseline](docs/release-baseline.md) for version decisions and the [Pages handoff](docs/pages-migration.md) for site verification. The original repositories retain all publishing and deployment authority.
 
-Run `node scripts/plan.mjs release SLUG` to inspect one package or omit the slug for dependency order. In **Package verification**, dispatch a reviewed branch with an optional unscoped package slug. A selected package gets an independent receipt and must accept the published versions of any omitted prerequisites. Leave the input blank to rehearse the full family in order. The input never reduces tests, audits or Sonar coverage.
+Run `node scripts/plan.mjs release SLUG` to inspect one package or omit the slug for dependency order. In **Package verification**, dispatch protected main with an optional unscoped package slug. A selected package gets an independent receipt and must accept the published versions of any omitted prerequisites. Leave the input blank to rehearse the full family in order. The input never reduces tests, audits or Sonar coverage.
 
 Download `rehearsal-<run>-<attempt>` and the corresponding `candidate-<slug>-<sha>` artifacts within seven days. Match the artifact ID and digest in the producer job summary. The private rehearsal checks the producer run ID and attempt, revision, manifest inside the hashed archive and npm’s latest integrity against the reviewed baseline. Rerun the full workflow when retrying across attempts. The receipt records the proposed package tag, sibling resolutions, npm occupancy, previous release, SHA-256 and SHA-512 integrity. **Occupied** versions need a new version even if rebuilt bytes differ. **Unpublished** means only that the version was absent when queried. Receipts always say `publish: false` and can exist for failed runs.
 
