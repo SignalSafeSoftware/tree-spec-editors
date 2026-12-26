@@ -1061,10 +1061,11 @@ def planned_inputs(name: str) -> tuple[str, ...]:
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "240f83101e5940120d5cd134be925c5aaab10bc628da304a927ed75deff55fef",
+        "d16b8e387e53478e18218658ba115dd186a525bd754673ec2468f9c1b0560805",
         PAIRED_INPUTS + evidence_inputs("platform", "platform-fixture") + (
-            "scripts/private-profile.mjs",
-            "tests/private-release.test.mjs",
+            "scripts/private-profile.mjs", "scripts/private-release.mjs",
+            "scripts/private-decision.mjs", "scripts/private-target.mjs", "scripts/transfer.mjs",
+            "tests/private-release.test.mjs", "tests/transfer-fixture.mjs", "tests/transfer.test.mjs",
         ),
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(

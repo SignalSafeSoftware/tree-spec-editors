@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 from ruamel.yaml import YAML
 
+import verify_publishers
 import verify_publishing as checker
 
 REPOSITORY = "SignalSafeSoftware/example"
@@ -177,6 +178,10 @@ class SourcePolicyTests(unittest.TestCase):
             self.fixture.verify()
 
     def test_standalone_npm_policy_cannot_authorize_private_workspaces(self) -> None:
+        self.assertEqual(
+            {repo.split("/")[1] for repo in checker.YARN_REHEARSALS},
+            verify_publishers.STAGE_ONLY,
+        )
         for repository in checker.YARN_REHEARSALS:
             owner, name = repository.split("/")
             for identity in (repository, f"{owner}/{name.upper()}"):
@@ -1435,7 +1440,11 @@ class YarnRehearsalTests(unittest.TestCase):
                 f"tests/{fixture}.mjs",
             ]
             if name == "platform":
-                inputs.extend(["scripts/private-profile.mjs", "tests/private-release.test.mjs"])
+                inputs.extend([
+                    "scripts/private-profile.mjs", "scripts/private-release.mjs",
+                    "scripts/private-decision.mjs", "scripts/private-target.mjs", "scripts/transfer.mjs",
+                    "tests/private-release.test.mjs", "tests/transfer-fixture.mjs", "tests/transfer.test.mjs",
+                ])
             if name in ("simulator", "tree-spec-editors"):
                 inputs.append("tests/rehearse.test.mjs")
             if name == "simulator":

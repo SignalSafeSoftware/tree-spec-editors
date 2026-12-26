@@ -41,6 +41,7 @@ INVENTORY_FIELDS = frozenset(
     }
 )
 POLICY_FIELDS = frozenset({"schemaVersion", "repository", "publishers"})
+STAGE_ONLY = frozenset({"platform", "learning", "simulator", "content-editors", "tree-spec-editors"})
 NPM_PERMISSIONS = frozenset({"createPackage", "createStagedPackage", "manageDistTags"})
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 NPM_PACKAGE = re.compile(r"(?:@[a-z0-9][a-z0-9_.-]*/)?[a-z0-9][a-z0-9_.-]*\Z")
@@ -160,6 +161,10 @@ def permissions_value(value: object, registry: str) -> tuple[str, ...]:
     return tuple(sorted(actions))
 
 
+def requires_staging(registry: str, repository_name: str) -> bool:
+    return registry == "npm" and repository_name.casefold() in STAGE_ONLY
+
+
 def publisher(
     value: object, repository: str, observed: bool
 ) -> tuple[Binding, str | None]:
@@ -184,6 +189,11 @@ def publisher(
         raise InventoryError("Publisher workflow must be an exact workflow filename")
     environment = environment_value(data["environment"], registry)
     permissions = permissions_value(data["permissions"], registry)
+    # A matching snapshot cannot legitimize a broader private grant.
+    if requires_staging(registry, repository_name) and (environment, permissions) != (
+        "npm", ("createStagedPackage",)
+    ):
+        raise InventoryError("Private npm publishers require stage-only access in npm")
     binding = (
         registry,
         package,
@@ -204,10 +214,15 @@ def bindings(value: object, repository: str, observed: bool) -> set[Binding]:
         raise InventoryError("Missing or excessive publisher inventory")
     result: set[Binding] = set()
     ids: set[tuple[str, str, str]] = set()
+    staged_packages: set[str] = set()
     for item in value:
         binding, publisher_id = publisher(item, repository, observed)
         if binding in result:
             raise InventoryError("Duplicate trusted publisher binding")
+        if requires_staging(binding[0], binding[3]):
+            if binding[1] in staged_packages:
+                raise InventoryError("Multiple private publishers for one package")
+            staged_packages.add(binding[1])
         result.add(binding)
         if publisher_id is not None:
             identity = (binding[0], binding[1], publisher_id)

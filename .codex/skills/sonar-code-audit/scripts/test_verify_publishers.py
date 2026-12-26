@@ -291,6 +291,44 @@ class InventoryTests(unittest.TestCase):
             ):
                 verifier.text(value, "value")
 
+    def test_private_grants_cannot_authorize_direct_publication(self) -> None:
+        for repo in verifier.STAGE_ONLY:
+            for name in (repo, repo.upper()):
+                binding = dict(publisher("npm"), repository=name, environment="npm",
+                               permissions=["createStagedPackage"])
+                identity = "SignalSafeSoftware/" + name
+                verifier.publisher(binding, identity, False)
+                for change in (
+                    {"environment": None}, {"environment": "preview"},
+                    {"permissions": ["createPackage"]},
+                    {"permissions": ["createStagedPackage", "createPackage"]},
+                    {"permissions": ["createStagedPackage", "manageDistTags"]},
+                ):
+                    with self.subTest(repo=name, change=change), self.assertRaisesRegex(
+                        verifier.InventoryError, "stage-only"
+                    ):
+                        verifier.publisher({**binding, **change}, identity, False)
+
+    def test_private_package_has_one_publisher_even_when_snapshots_agree(self) -> None:
+        binding = dict(publisher("npm"), repository="platform", environment="npm",
+                       package="@signalsafe/platform-core", permissions=["createStagedPackage"])
+        identity = "SignalSafeSoftware/platform"
+        rows = [binding, dict(binding, workflow="other.yml")]
+        observed = inventory(rows)
+        observed["repository"] = identity
+        observed["publishers"] = [
+            {**observation(row), "evidence": (
+                "https://www.npmjs.com/package/@signalsafe/platform-core/access\n"
+                f"@signalsafe/platform-core SignalSafeSoftware/platform {row['workflow']} npm stage publish"
+            )} for row in rows
+        ]
+        with self.assertRaisesRegex(verifier.InventoryError, "Multiple private publishers"):
+            verifier.validate_inventory(rows, observed, NOW, identity)
+        with self.assertRaisesRegex(verifier.InventoryError, "Multiple private publishers"):
+            verifier.validate_inventory([binding], observed, NOW, identity)
+        observed["publishers"] = observed["publishers"][:1]
+        verifier.validate_inventory([binding], observed, NOW, identity)
+
     def test_npm_named_environment_and_permission_changes(self) -> None:
         binding = publisher("npm")
         binding["environment"] = "npm"

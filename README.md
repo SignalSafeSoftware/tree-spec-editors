@@ -49,17 +49,23 @@ Download `rehearsal-<run>-<attempt>` and the corresponding `candidate-<slug>-<sh
 
 ### Cutover gates
 
-**Keep the public publishers active.** [npm requires a public source repository for provenance](https://docs.npmjs.com/trusted-publishers/#automatic-provenance-generation), even for a public package. This staging repository is private. Keep the current source URLs until an approved public release source exists. Check the source history for disclosure risks before any visibility decision. For a new publisher, align each package’s repository URL and workspace directory with its actual source, then verify the new archive and OIDC binding together. Never disable provenance to work around this constraint.
+**Keep the public publishers active.** Keep this repository private. Before
+handoff, review disclosure and align each package’s repository URL and workspace
+directory with the approved source. Verify its archive and OIDC binding together.
 
 1. Reconcile newer upstream changes. Use a reviewed version PR to update only the intended packages, dependency floors, exact pins and root lock. Rebuild and verify the resulting archives in clean peers and real consumers. Require the protected main revision, complete passing checks, full coverage and clean Sonar inventories. A staging merge exception cannot authorize release.
 2. Before a separately approved handoff, inventory every live npm publisher and review the [OIDC requirements](.codex/skills/sonar-code-audit/references/publishing-enforcement.md). Prepare one protected release path per selected package with a fixed repository, calling workflow and environment. Require source policy and a complete authenticated inventory at most seven days old directly on every publisher. Reject missing, additional or stale grants. Only the isolated publisher job may request an OIDC token. Never give registry credentials to build or audit jobs.
-3. At handoff, coordinate a single writer for each package. Recheck the unused version and immutable `<slug>/v<version>` tag against the remote and bind it to the reviewed commit. Verify artifact ID, run attempt, GitHub digest and receipt hashes. Enable provenance and disable lifecycle scripts. Publish only the verified archive. Do not rebuild in the publisher. Verify registry bytes, attestations, source commit, tag, workflow and a clean registry install before continuing to dependents.
+3. At handoff, coordinate a single writer for each package. Recheck the unused version and immutable `<slug>/v<version>` tag against the remote and bind it to the reviewed commit. Verify artifact ID, run attempt, GitHub digest and receipt hashes. Apply the private npm policy below. Disable lifecycle scripts and require identical staged bytes. Verify registry bytes, attestations, source commit, tag, workflow and a clean registry install before continuing to dependents.
 
 ### Abort and rollback
 
 Before handoff, abandon the rehearsal and keep using the original repository. After a partial handoff, stop dependent releases and preserve the run, tags, receipts and registry evidence. If authority changed, restore the previous reviewed binding under separate approval, verify the complete live inventory again and ensure only one writer remains. Restore consumers to their last verified manifests and locks, then repeat immutable installation, audits and host checks. For a published defect, issue a corrected fresh version. Never reuse a version, move a release tag or delete a published archive. Roll back sites separately using the Pages handoff.
 
 ## Label-controlled Yarn 4 releases (paused)
+
+The [private npm policy](.codex/skills/sonar-code-audit/references/publishing-enforcement.md#private-npm-cutover-requirements)
+requires signed private build evidence, stage-only OIDC and individual npm
+2FA approval. This workflow only rehearses the checks. It cannot stage or publish.
 
 1. Apply exactly one release label to a same-repository version PR. Use an unused
    version. A label alone cannot start a release.

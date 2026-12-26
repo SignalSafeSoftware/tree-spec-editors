@@ -1,6 +1,6 @@
 # Private TreeSpec Editors artifact evidence
 
-This records which bytes an observer checked for a completed, protected TreeSpec Editors main push. It can record a failed run. A valid observation always carries `publish: false`. It grants no registry access, clears no findings and cannot replace native build or registry provenance. Keep all inputs and outputs private, including the signed statement. They identify private builds.
+This records which bytes an observer checked for a completed, protected TreeSpec Editors main push. It can record a failed run. A valid observation always carries `publish: false`. It grants no registry access, clears no findings and cannot replace the [private build and registry proofs](../.codex/skills/sonar-code-audit/references/publishing-enforcement.md#private-npm-cutover-requirements). Keep all inputs and outputs private, including the signed statement. They identify private builds.
 
 Use reviewed copies of these tools from the TreeSpec Editors root. Keep the reader separate from the offline observer. Use Node 24, Git at `/usr/bin/git` with `--no-lazy-fetch`, a complete local Git object database for the reviewed revision, and Info-ZIP at `/usr/bin/unzip`. The observer needs no packages, GitHub login, registry token or network. Use fresh paths under a private directory outside Git. Never run code supplied inside the artifacts.
 

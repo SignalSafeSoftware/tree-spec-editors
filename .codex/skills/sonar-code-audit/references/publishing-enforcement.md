@@ -215,23 +215,66 @@ release claims. Keep the published dependency identity in audits, verify
 backports in every installation and keep unresolved Sonar findings visible.
 Merge exceptions never authorize a release.
 
-Reconsider cutover only after independent verification of all of the following.
+### Private npm cutover requirements
 
-- Native npm build provenance for private source and registry publication
-  attestation for the exact signed, tested archive. A private signature alone
-  cannot substitute for either proof.
-- Exact direct-only OIDC permission for the reviewed workflow, environment
-  and package. Reject staging capability and token fallback. Check the full
-  grant inventory again after any change under the live policy above.
-- A separately authorized release workflow passing the production policy,
-  security and consumer checks on the final revision. Do not bootstrap
-  trust with a placeholder upload.
+This exception to the standalone npm process covers only the five private
+workspaces listed above. Keep the public-source policy and PyPI checks intact.
+The following requirements govern a future, separately authorized cutover.
+No rehearsal, label, signed hold or historical grant permits a registry write.
 
-[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) currently
-excludes private source from native provenance and allows staging on every
-new trusted connection. Its first-publish deadline is two days. Leave grants
-unchanged while these requirements conflict. Keep standalone npm and PyPI
-checks independent of these rehearsals.
+**Build provenance.** [npm](https://docs.npmjs.com/trusted-publishers/) cannot
+generate native build provenance from private source. For these private builds,
+require a protected producer to sign the exact tested archive and its build
+record. An independent verifier must reconstruct the record from trusted
+inputs and verify the signatures against externally pinned, current,
+non-revoked keys before requesting registry access. Bind all of the following.
+
+- Repository and workflow IDs, protected main revision and tree, builder,
+  run and first attempt, reviewed build inputs and policy digest
+- Package, unused version, channel, exact owner approval, complete successful
+  producer and consumer checks, coverage and clean security inventories
+- Producer artifact IDs and digests, receipt, file list, SHA-256 and SHA-512
+  of the tested tarball, and the exact staging request
+
+Require distinct builder, reviewer and issuer identities, authenticated
+timestamps, replay protection and tamper-evident retention outside the build.
+An observer signature on a push or a test key cannot authenticate a production
+build. Keep source details private and verifiable by authorized reviewers.
+This evidence cannot provide public source transparency. If a consumer or
+distribution requires publicly verifiable build provenance, block cutover.
+
+**Registry authority.** Use [stage-only OIDC](https://docs.npmjs.com/staged-publishing/)
+for an existing package. Require exactly `createStagedPackage` for its sole
+reviewed GitHub repository, calling workflow and protected `npm` environment.
+Reject direct publication, tag management, additional grants, long-lived credentials,
+token fallbacks, unknown approvers and unexpected stages. Require npm 2FA with token publishing disabled.
+Verify each package’s maintainers and registry settings through authenticated management
+evidence. Refresh the full inventory within seven days and after any change.
+Recheck live state at each transfer and approval. Do not create placeholders.
+
+1. Use an isolated GitHub-hosted submitter with pinned Yarn 4.19.0 and
+   short-lived package OIDC only. Exclude ambient authentication, fallback
+   credentials, untrusted configuration, plugins and package lifecycle code.
+   [Yarn repacks the workspace](https://yarnpkg.com/cli/npm/publish). Before
+   transport, require byte equality with the tested candidate and the reviewed
+   `--staged` POST to `https://registry.npmjs.org/-/stage/package/@signalsafe%2f<slug>`.
+   Reject redirects, retries, a direct PUT and any altered metadata or bytes.
+2. Record the unique stage ID. Independently download the staged tarball.
+   Recheck its exact bytes, digests, publisher, package, version, tag and the
+   signed build record. Revalidate the protected revision, label, approval,
+   grants, pending stages, clean checks and single-use reservation. Bind the
+   stage ID, submitter, approved target and independently verified digests to
+   an authenticated, expiring, single-use approval record. The release
+   owner must approve only that stage interactively with npm 2FA. This action
+   publishes the package. Never batch, auto-approve or delegate approval to CI.
+3. Before adoption, verify the separate [registry publish attestation](https://docs.npmjs.com/generating-provenance-statements/),
+   registry signature, package identity, version, tag, downloaded bytes and
+   clean consumer installs. Keep the private build proof and registry proof
+   distinct. Establish support for required proofs before cutover. Missing,
+   stale or ambiguous evidence blocks progress. Freeze uncertain transfers
+   for reconciliation and stop all dependent releases.
+
+### Rehearsal verification
 
 Platform owns the files in `YARN_SHARED_INPUTS`. Edit them once there. Copy
 the reviewed bytes from a clean Platform revision into each private checkout
