@@ -17,5 +17,9 @@
         "oxlint": "1.98.0",
         "semver": "7.8.6",
         "yaml": "^2.8.2"
+    },
+    "resolutions": {
+        "picomatch@npm:^4.0.7": "patch:picomatch@npm%3A4.0.7#~/.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch",
+        "picomatch@npm:^4.0.4": "patch:picomatch@npm%3A4.0.7#~/.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch"
     }
 }

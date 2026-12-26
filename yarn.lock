@@ -1609,10 +1609,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"picomatch@npm:^4.0.4, picomatch@npm:^4.0.7":
+"picomatch@npm:4.0.7":
   version: 4.0.7
   resolution: "picomatch@npm:4.0.7"
   checksum: 10c0/beb6ae02c43ae44e84883b90830196d9046b1726ead292adcf7f57945e0bb0d992d68563d87e03b484b6f3c9a5c6defda7523477f047d7f0e663f126cc01787f
+  languageName: node
+  linkType: hard
+
+"picomatch@patch:picomatch@npm%3A4.0.7#~/.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch":
+  version: 4.0.7
+  resolution: "picomatch@patch:picomatch@npm%3A4.0.7#~/.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch::version=4.0.7&hash=45036e"
+  checksum: 10c0/891faa6ed74bd5ec07d8bd267f3d9b389f76127111c55ee908ee04e50a129bb50a5e8f123f5fa515e228e0f74e7c7cb86752c99fddd961a6eb377585a9740cd5
   languageName: node
   linkType: hard
 

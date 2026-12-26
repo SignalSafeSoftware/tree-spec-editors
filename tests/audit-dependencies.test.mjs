@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -52,6 +52,16 @@ test('unparseable, empty, untrusted and mismatched package identities fail close
     ]) {
         assert.throws(() => createAuditLock(source));
     }
+});
+
+test('keep the reviewed globstar backport in the audit under its published version', () => {
+    const lock = readFileSync(new URL('../yarn.lock', import.meta.url), 'utf8');
+    const patch = lock.split('\n\n').find(block => block.startsWith('"picomatch@patch:'));
+    const source = header + patch;
+    assert.deepEqual(Object.values(createAuditLock(source).manifest.dependencies), ['npm:picomatch@4.0.7']);
+    assert.throws(() => createAuditLock(source.replace('hash=45036e', 'hash=000000')));
+    assert.throws(() => createAuditLock(source.replace('10c0/', 'broken/')));
+    assert.throws(() => createAuditLock(source.replace('version: 4.0.7', 'version: 4.0.8')));
 });
 
 test('npm aliases preserve the actual advisory package identity', () => {

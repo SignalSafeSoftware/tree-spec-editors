@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -26,7 +27,7 @@ export function createAuditLock(source) {
         if (selector === '__metadata') continue;
         if (workspaces.has(entry.resolution)) continue;
         // Yarn's built-in compatibility patches also have a registry entry.
-        const locator = entry.resolution;
+        let locator = entry.resolution;
         if (/^(?:typescript|fsevents)@patch:/.test(locator)) {
             const original = decodeURIComponent(locator.split('@patch:')[1].split('#')[0]);
             assert.ok(
@@ -34,6 +35,16 @@ export function createAuditLock(source) {
                     Object.values(parsed).some((item) => item.resolution === original),
             );
             continue;
+        }
+        // CVE-2026-138148, micromatch/picomatch#202. Keep auditing the original
+        // registry identity and reject any change to this temporary backport.
+        if (locator.startsWith('picomatch@patch:')) {
+            const patch = '.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch';
+            assert.equal(locator, `picomatch@patch:picomatch@npm%3A4.0.7#~/${patch}::version=4.0.7&hash=45036e`);
+            assert.equal(entry.checksum, '10c0/891faa6ed74bd5ec07d8bd267f3d9b389f76127111c55ee908ee04e50a129bb50a5e8f123f5fa515e228e0f74e7c7cb86752c99fddd961a6eb377585a9740cd5');
+            const bytes = readFileSync(new URL('../' + patch, import.meta.url));
+            assert.equal(createHash('sha256').update(bytes).digest('hex'), 'f10928d999fcb91a16f3151aaee3e1afad14278371c3db2e6a071a666368aa49');
+            locator = 'picomatch@npm:4.0.7';
         }
         const [name, version] = locator.split('@npm:');
         assert.match(name, /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i);

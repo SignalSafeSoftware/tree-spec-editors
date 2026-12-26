@@ -1087,7 +1087,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "c825801636e41a53b9e58c9ac4a31ff6f64eefdadf55e9d150a0f112e054198e",
+        "40b2645b4d33562ddd402cefaf0a5ffe285945b7e804e29c042b719bd30c2f6e",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1097,7 +1097,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "a578a44d18146c6129503cfb579ace7096b00ebdb98441c9a5012957d67c5c14",
+        "dfa7b3f98c6b9b41a94ffc73da02d4e5fcb4dd060b3f5239a936a7a760e2ee5a",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),
