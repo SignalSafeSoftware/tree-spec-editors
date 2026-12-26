@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { checkBuildPaths } from '../scripts/check-paths.mjs';
+import { checkBuildPaths, checkNpmMatcher, matcherOverride, matcherPin } from '../scripts/check-paths.mjs';
 
 test('scan ignored build outputs and links independently of glob filters', t => {
     const root = mkdtempSync(join(tmpdir(), 'build-paths-'));
@@ -30,4 +30,17 @@ test('scan ignored build outputs and links independently of glob filters', t => 
     rmSync(join(dist, 'nested\noutput'), { recursive: true });
     symlinkSync('bad\nname', join(dist, 'alias'));
     assert.throws(() => checkBuildPaths(root), /Line terminator/);
+});
+
+test('isolated npm installs require exactly one reviewed matcher', () => {
+    assert.deepEqual(matcherOverride, { 'picomatch@4.0.7': matcherPin.resolved });
+    const path = 'node_modules/picomatch';
+    const locked = { [path]: matcherPin };
+    checkNpmMatcher(locked);
+    assert.throws(() => checkNpmMatcher({}));
+    assert.throws(() => checkNpmMatcher({ ...locked, 'node_modules/alias': { name: 'picomatch' } }));
+    assert.throws(() => checkNpmMatcher({ ...locked, ['node_modules/other/' + path]: matcherPin }));
+    for (const key of Object.keys(matcherPin)) {
+        assert.throws(() => checkNpmMatcher({ [path]: { ...matcherPin, [key]: 'changed' } }), /Unreviewed/);
+    }
 });

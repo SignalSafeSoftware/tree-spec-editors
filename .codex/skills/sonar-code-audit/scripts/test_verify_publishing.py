@@ -1414,8 +1414,7 @@ class YarnRehearsalTests(unittest.TestCase):
                         check(self.root, repository)
 
     def test_shared_sources_reject_drift_even_with_a_matching_local_profile(self):
-        for path in ("scripts/release.mjs", "scripts/workspaces.mjs", "scripts/check-paths.mjs",
-                     "tests/check-paths.test.mjs", "scripts/private-signature.mjs", "tests/private-signature.test.mjs"):
+        for path in checker.YARN_SHARED_INPUTS:
             with self.subTest(path=path):
                 source = self.root / path
                 source.write_bytes(b"shared\r\n")
@@ -1429,6 +1428,7 @@ class YarnRehearsalTests(unittest.TestCase):
                        "content-editors": "private-bundle"}.get(name, "dispatch-fixture")
             profile = checker.YARN_REHEARSALS["SignalSafeSoftware/" + name]
             inputs = [
+                "scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",
                 f"scripts/collect-{name}.mjs", f"scripts/{name}-evidence.mjs",
                 "scripts/private-provenance.mjs", "scripts/release-policy.mjs", "tests/release.test.mjs",
                 f"tests/collect-{name}.test.mjs", f"tests/{name}-evidence.test.mjs",
@@ -1437,8 +1437,7 @@ class YarnRehearsalTests(unittest.TestCase):
             if name == "platform":
                 inputs.extend(["scripts/private-profile.mjs", "tests/private-release.test.mjs"])
             if name in ("simulator", "tree-spec-editors"):
-                inputs.extend(["scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",
-                               "tests/rehearse.test.mjs"])
+                inputs.append("tests/rehearse.test.mjs")
             if name == "simulator":
                 inputs.append("scripts/node-esm.mjs")
             for path in profile.paths:
@@ -1464,6 +1463,8 @@ class YarnRehearsalTests(unittest.TestCase):
         result = json.loads(out.getvalue())
         self.assertIs(result["publish"], False)
         self.assertEqual(result["scope"], "yarn-rehearsal-only")
+        self.assertEqual(result["decision"], "hold")
+        self.assertIs(result["staged"], False)
         self.assertEqual(result["sharedSourceSha256"], checker.YARN_SHARED_DIGEST)
         self.assertEqual(result["profileSha256"], checker.YARN_REHEARSALS[REPOSITORY].digest)
         expected = hashlib.sha256(bytes.fromhex(result["sharedSourceSha256"]))

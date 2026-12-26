@@ -5,7 +5,8 @@ import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { auditDependencies, createAuditLock } from '../scripts/audit-dependencies.mjs';
+import { parse } from 'yaml';
+import { auditDependencies, checkFixtureMatcher, createAuditLock } from '../scripts/audit-dependencies.mjs';
 
 const entry = (name, version, range = version) =>
     `"${name}@${range}":\n  version: "${version}"\n  resolution: "${name}@npm:${version}"\n  checksum: 10c0/${'a'.repeat(128)}\n`;
@@ -57,11 +58,27 @@ test('unparseable, empty, untrusted and mismatched package identities fail close
 test('keep the reviewed globstar backport in the audit under its published version', () => {
     const lock = readFileSync(new URL('../yarn.lock', import.meta.url), 'utf8');
     const patch = lock.split('\n\n').find(block => block.startsWith('"picomatch@patch:'));
+    const { resolutions } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const entries = parse(lock);
+    // Keep the registry entry as the patch input, never as a consumer resolution.
+    const target = parse(patch);
+    const descriptor = Object.keys(target)[0];
+    assert.deepEqual(Object.keys(entries).filter(key => key.startsWith('picomatch@')).sort(),
+        ['picomatch@npm:4.0.7', descriptor]);
+    for (const { dependencies } of Object.values(entries)) {
+        if (dependencies?.picomatch) {
+            assert.equal('picomatch@' + resolutions['picomatch@' + dependencies.picomatch], descriptor);
+        }
+    }
     const source = header + patch;
     assert.deepEqual(Object.values(createAuditLock(source).manifest.dependencies), ['npm:picomatch@4.0.7']);
     assert.throws(() => createAuditLock(source.replace('hash=45036e', 'hash=000000')));
     assert.throws(() => createAuditLock(source.replace('10c0/', 'broken/')));
     assert.throws(() => createAuditLock(source.replace('version: 4.0.7', 'version: 4.0.8')));
+});
+
+test('isolated npm installs pin the same reviewed backport as Yarn', () => {
+    assert.doesNotThrow(() => checkFixtureMatcher('packages/editor/react/showcase'));
 });
 
 test('npm aliases preserve the actual advisory package identity', () => {

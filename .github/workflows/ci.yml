@@ -143,6 +143,8 @@ jobs:
           import { readFileSync, writeFileSync } from 'node:fs';
           const manifest = process.argv[2];
           const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+          import { matcherOverride } from '../../../scripts/check-paths.mjs';
+          pkg.overrides = { ...pkg.overrides, ...matcherOverride };
           Object.assign(pkg.devDependencies, {
             react: '18.3.1',
             'react-dom': '18.3.1',
@@ -153,6 +155,7 @@ jobs:
           JAVASCRIPT
           cd "$cohort"
           npm install --package-lock-only --ignore-scripts --engine-strict --strict-peer-deps
+          node -e 'require(process.env.GITHUB_WORKSPACE + "/scripts/check-paths.mjs").checkNpmMatcher(require("./package-lock.json").packages)'
           npm ci --ignore-scripts --engine-strict --strict-peer-deps
           npm ls react react-dom @types/react @types/react-dom
           npm audit --package-lock-only --include=dev --include=optional --include=peer --audit-level=info

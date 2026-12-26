@@ -3,9 +3,10 @@ import childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import process from 'node:process';
 import { createRequire } from 'node:module';
+import { checkNpmMatcher } from './check-paths.mjs';
 import { packages as libraries } from './workspaces.mjs';
 const require = createRequire(import.meta.url);
 const { parse } = require('yaml');
@@ -83,6 +84,18 @@ export function createAuditLock(source) {
             },
         },
     };
+}
+
+// Use the same reviewed Yarn backport for the independent npm fixtures.
+export function checkFixtureMatcher(folder) {
+    const read = file => JSON.parse(readFileSync(join(import.meta.dirname, '..', folder, file), 'utf8'));
+    const resolved = 'file:' + posix.relative(folder, 'artifacts/picomatch-4.0.7.tgz');
+    assert.equal(read('package.json').devDependencies.picomatch, resolved);
+    checkNpmMatcher(read('package-lock.json').packages, {
+        version: '4.0.7',
+        resolved,
+        integrity: 'sha512-Nd3hX8WGJ9N6sX4mYYg2h1PF+w9cw0GGqtMYvuKo55wti9IUvOeOQW/xrC6EngHAkaYj1gQuvhnxVNriqQLPVw==',
+    });
 }
 
 export function auditDependencies(npmCli = process.env.npm_execpath) {

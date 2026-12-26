@@ -19,6 +19,12 @@ export function channel(version) {
     return match[1] === 'rc' ? 'next' : match[1] ?? 'latest';
 }
 
+export function assertRehearsalReceipt(receipt) {
+    assert.deepEqual(Object.keys(receipt).sort(byName), ['packages', 'publish', 'revision', 'runAttempt', 'runId'],
+        'Unexpected rehearsal receipt fields');
+    assert.equal(receipt.publish, false);
+}
+
 function selected(receipt, request) {
     const matches = receipt.packages.filter(pkg => identity(pkg) === request);
     assert.equal(matches.length, 1, 'Expected one exact package and version');
@@ -36,7 +42,7 @@ export function approve(env, main, pr, receipt) {
     assert.equal(pr.base.ref, 'main');
     assert.equal(pr.head.repo.full_name, env.GITHUB_REPOSITORY);
     assert.equal(pr.base.repo.full_name, env.GITHUB_REPOSITORY);
-    assert.equal(receipt.publish, false);
+    assertRehearsalReceipt(receipt);
     assert.equal(receipt.revision, main);
     assert.equal(receipt.runId, env.GITHUB_RUN_ID);
     assert.equal(receipt.runAttempt, env.GITHUB_RUN_ATTEMPT);
@@ -228,7 +234,7 @@ function preview(directory, pkg, tag) {
 }
 
 export function prepare(directory, receipt, env, evidenceDirectory) {
-    assert.equal(receipt.publish, false);
+    assertRehearsalReceipt(receipt);
     const request = env.RELEASE_CANDIDATE;
     if (request || env.RELEASE_APPROVAL !== 'none') {
         assert.equal(env.GITHUB_REF, 'refs/heads/main');
@@ -253,7 +259,7 @@ export function prepare(directory, receipt, env, evidenceDirectory) {
 }
 
 export function replay(directory, receipt, env) {
-    assert.equal(receipt.publish, false);
+    assertRehearsalReceipt(receipt);
     const pkg = selected(receipt, env.RELEASE_CANDIDATE);
     assert.deepEqual(readdirSync(directory), [archiveName(pkg)], 'Unexpected candidate contents');
     preview(directory, pkg, env.DIST_TAG);

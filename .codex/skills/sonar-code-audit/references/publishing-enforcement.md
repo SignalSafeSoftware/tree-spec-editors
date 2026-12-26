@@ -197,22 +197,41 @@ work does not itself authorize a package release or credential revocation.
 
 ## Private Yarn rehearsal
 
-The five private Yarn repositories cannot inherit the standalone npm publisher.
-Keep all uploads and staging disabled. The current policy requires native npm
-build provenance, a publish attestation and an exact direct-only grant. npm
-excludes private source from native provenance and always permits staging on
-new trusted publisher connections. Record the full grant, including staging.
-An independently verified signature, an owner label or a green quality gate
-cannot waive a missing requirement. Requalify provider support and the exact
-privileged workflow independently before changing publication policy.
-See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+Platform, Learning, Simulator, TreeSpec Editors and Content Editors are private
+and rehearsal-only. Keep registry writes, staging and grant changes disabled.
+A merged same-repository PR with one matching label selects a channel. Require
+a fresh first-attempt owner dispatch on current main for the exact package,
+version and revision. Use prerelease approval for `release:alpha`,
+`release:beta` or `release:next` (including rc) and a separate production
+approval for `release:stable` (latest). Neither authorizes a registry write.
 
-Use `verify_publishing.py --root . --yarn-rehearsal --repository OWNER/REPO`
-only in repositories with a reviewed rehearsal profile. Run from the checkout
-root. Keep this check in a dedicated required step. It checks source controls,
-reports zero verified publishers and always returns `publish: false` on success.
-The separate `--policy` and live inventory requirements still apply to any
-publisher. Never accept a rehearsal as a release gate or authorization.
+Run `verify_publishing.py --root . --yarn-rehearsal --repository OWNER/REPO`
+in a dedicated required step from the checkout root. A rehearsal cannot
+replace `--policy` or live inventory checks. Its only successful decision is
+`hold`, with zero publishers checked, `publish: false` and `staged: false`.
+The receipt envelope contains exactly `packages`, `publish`, `revision`,
+`runAttempt` and `runId`. Reject additional fields, including staging or
+release claims. Keep the published dependency identity in audits, verify
+backports in every installation and keep unresolved Sonar findings visible.
+Merge exceptions never authorize a release.
+
+Reconsider cutover only after independent verification of all of the following.
+
+- Native npm build provenance for private source and registry publication
+  attestation for the exact signed, tested archive. A private signature alone
+  cannot substitute for either proof.
+- Exact direct-only OIDC permission for the reviewed workflow, environment
+  and package. Reject staging capability and token fallback. Check the full
+  grant inventory again after any change under the live policy above.
+- A separately authorized release workflow passing the production policy,
+  security and consumer checks on the final revision. Do not bootstrap
+  trust with a placeholder upload.
+
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) currently
+excludes private source from native provenance and allows staging on every
+new trusted connection. Its first-publish deadline is two days. Leave grants
+unchanged while these requirements conflict. Keep standalone npm and PyPI
+checks independent of these rehearsals.
 
 Platform owns the files in `YARN_SHARED_INPUTS`. Edit them once there. Copy
 the reviewed bytes from a clean Platform revision into each private checkout

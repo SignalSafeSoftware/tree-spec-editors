@@ -1013,6 +1013,7 @@ class YarnRehearsal:
 # Exact source mirrors from Platform. Review a common change once, independently
 # of the five workflow and local archive policy profiles.
 YARN_SHARED_INPUTS = (
+    ".yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch",
     "scripts/release.mjs",
     "scripts/workspaces.mjs",
     "scripts/check-paths.mjs",
@@ -1020,8 +1021,11 @@ YARN_SHARED_INPUTS = (
     "scripts/private-signature.mjs",
     "tests/private-signature.test.mjs",
 )
-YARN_SHARED_DIGEST = "bcdb5acc6c2ce840fa3b719179aa645a09f1f4e1405504fdd9b6043334c649e9"
-YARN_INPUTS = (".yarnrc.yml", "scripts/release-policy.mjs", "tests/release.test.mjs", "tests/rehearse-release.sh")
+YARN_SHARED_DIGEST = "002f726220ebe50aab22c1d6ef6568a3b5a727e8884b16dd73ae920235cbbf61"
+YARN_INPUTS = (
+    ".yarnrc.yml", "scripts/release-policy.mjs", "tests/release.test.mjs", "tests/rehearse-release.sh",
+    "scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",
+)
 PAIRED_INPUTS = YARN_INPUTS + (
     ".github/actions/setup/action.yml",
     "scripts/rehearse.py",
@@ -1051,22 +1055,20 @@ def planned_inputs(name: str) -> tuple[str, ...]:
     return EDITOR_INPUTS + evidence_inputs(name, "dispatch-fixture") + (
         "scripts/plan.mjs",
         "tests/packed-consumer.sh",
-        "scripts/audit-dependencies.mjs",
-        "tests/audit-dependencies.test.mjs",
         "tests/rehearse.test.mjs",
     )
 
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "863ed3e276cf55d0722db6221ff3cbd721fef0b84580d1209fa7aae9d06f071e",
+        "240f83101e5940120d5cd134be925c5aaab10bc628da304a927ed75deff55fef",
         PAIRED_INPUTS + evidence_inputs("platform", "platform-fixture") + (
             "scripts/private-profile.mjs",
             "tests/private-release.test.mjs",
         ),
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "f17f62e5412479ecb570b523010515307b07aa6ad81b0a0a2da0150a2e215c98",
+        "eccb534d45f454d5b89643e7a607d5aa97ffa5dad7ac0dfc2c35c8c52c082689",
         PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
             "scripts/prepare-page.mjs",
             "tests/prepare-page.test.mjs",
@@ -1075,7 +1077,7 @@ YARN_REHEARSALS = {
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "d1153f79885f4f4d5321009c7d4e535e4fc92be1c4165a2a007d69d6fb17c972",
+        "0aceab8cb5263af20f08fe3c47bbe8a1cdb3b04c58b1fe2019be45ab68a810d7",
         EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
@@ -1087,7 +1089,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "40b2645b4d33562ddd402cefaf0a5ffe285945b7e804e29c042b719bd30c2f6e",
+        "ac9360c537a13b21308baac63c69c05f140d8255c24bd0d2e1eb39c69d715540",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1097,7 +1099,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "dfa7b3f98c6b9b41a94ffc73da02d4e5fcb4dd060b3f5239a936a7a760e2ee5a",
+        "c892334d783786c764a5686040baa7143a25b84464dd74bea1563955cc76b129",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),
@@ -1161,6 +1163,8 @@ def verify_yarn_rehearsal(root: Path, repository: str) -> dict[str, object]:
         "sourceSha256": hashlib.sha256(bytes.fromhex(shared + actual)).hexdigest(),
         "workflowsChecked": len(workflows),
         "publishersChecked": 0,
+        "decision": "hold",
+        "staged": False,
         "publish": False,
     }
 

@@ -62,6 +62,9 @@ runs:
           yarn workspaces foreach -R -t --from "@signalsafe/$OWNER" --exclude "@signalsafe/$OWNER" run build
         fi
         if [[ $OWNER == all || $OWNER == tree-spec-editor ]] && [[ $(node -p 'process.versions.node.split(".")[0]') == 24 ]]; then
+          mkdir -p artifacts
+          npm pack ./node_modules/picomatch --ignore-scripts --pack-destination artifacts
+          node -e 'require("./scripts/audit-dependencies.mjs").checkFixtureMatcher("packages/editor/react/showcase")'
           npm ci --prefix packages/editor/react/showcase --ignore-scripts --strict-peer-deps --engine-strict
         fi
         node scripts/check-paths.mjs
