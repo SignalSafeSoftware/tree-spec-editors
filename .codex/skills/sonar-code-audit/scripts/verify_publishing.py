@@ -1052,18 +1052,20 @@ def planned_inputs(name: str) -> tuple[str, ...]:
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "7bf14f8f4b3b8862a3ec8038ef95e935db7772e7d2de3a5ce151cf2942c46ad8",
+        "3b12d0e26c6e62e36006258ad135fd14debf54295968de86cc5666d523a31e95",
         PAIRED_INPUTS,
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "e154c1aaaed8819e8b1d8db379ec3f3a3ab755f17a406d1baaebb6b4b96ab014",
+        "7c8769a788e4462e68adf55b66a0f5c4d1ffd87ab53aaba8add89d300e8e350d",
         PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
+            "scripts/prepare-page.mjs",
+            "tests/prepare-page.test.mjs",
             ".github/actions/check-react/action.yml",
             ".github/actions/restore-build/action.yml",
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "82035a69f80e1a0cb8691d7150bbd9a0b18722d3d92f8b8810e305b4547b53a5",
+        "10b55af9dc1c977b035c8dcbd2ad3a87674b69acebde4ebb362f0dfdc785e77f",
         EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
