@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import io
 import json
 import runpy
@@ -1373,6 +1374,12 @@ class YarnRehearsalTests(unittest.TestCase):
             },
         }
         self.file.write_text(dump_workflow(self.workflow))
+        for path in checker.YARN_SHARED_INPUTS:
+            file = self.root / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"shared\n")
+        shared = checker.rehearsal_digest(self.root, {}, checker.YARN_SHARED_INPUTS)
+        self.enterContext(patch.object(checker, "YARN_SHARED_DIGEST", shared))
         paths = ("helper.mjs",)
         digest = checker.rehearsal_digest(self.root, checker.read_workflows(self.root), paths)
         profile = checker.YarnRehearsal(digest, paths)
@@ -1406,19 +1413,32 @@ class YarnRehearsalTests(unittest.TestCase):
                     with self.assertRaisesRegex(checker.PolicyError, "missing dependency"):
                         check(self.root, repository)
 
+    def test_shared_sources_reject_drift_even_with_a_matching_local_profile(self):
+        for path in ("scripts/release.mjs", "scripts/workspaces.mjs", "scripts/check-paths.mjs",
+                     "tests/check-paths.test.mjs", "scripts/private-signature.mjs", "tests/private-signature.test.mjs"):
+            with self.subTest(path=path):
+                source = self.root / path
+                source.write_bytes(b"shared\r\n")
+                with self.assertRaisesRegex(checker.PolicyError, "unreviewed shared Yarn"):
+                    checker.verify_yarn_rehearsal(self.root, REPOSITORY)
+                source.write_bytes(b"shared\n")
+
     def test_family_rehearsals_bind_the_observer_and_its_checks(self):
-        for name in ("learning", "content-editors", "simulator", "tree-spec-editors"):
-            fixture = {"learning": "learning-fixture", "content-editors": "private-bundle"}.get(name, "dispatch-fixture")
+        for name in ("platform", "learning", "content-editors", "simulator", "tree-spec-editors"):
+            fixture = {"platform": "platform-fixture", "learning": "learning-fixture",
+                       "content-editors": "private-bundle"}.get(name, "dispatch-fixture")
             profile = checker.YARN_REHEARSALS["SignalSafeSoftware/" + name]
             inputs = [
                 f"scripts/collect-{name}.mjs", f"scripts/{name}-evidence.mjs",
-                "scripts/private-provenance.mjs", "scripts/private-signature.mjs",
+                "scripts/private-provenance.mjs", "scripts/release-policy.mjs", "tests/release.test.mjs",
                 f"tests/collect-{name}.test.mjs", f"tests/{name}-evidence.test.mjs",
-                "tests/private-signature.test.mjs", f"tests/{fixture}.mjs",
+                f"tests/{fixture}.mjs",
             ]
+            if name == "platform":
+                inputs.extend(["scripts/private-profile.mjs", "tests/private-release.test.mjs"])
             if name in ("simulator", "tree-spec-editors"):
                 inputs.extend(["scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",
-                               "tests/rehearse.test.mjs", "tests/release.test.mjs"])
+                               "tests/rehearse.test.mjs"])
             if name == "simulator":
                 inputs.append("scripts/node-esm.mjs")
             for path in profile.paths:
@@ -1444,6 +1464,11 @@ class YarnRehearsalTests(unittest.TestCase):
         result = json.loads(out.getvalue())
         self.assertIs(result["publish"], False)
         self.assertEqual(result["scope"], "yarn-rehearsal-only")
+        self.assertEqual(result["sharedSourceSha256"], checker.YARN_SHARED_DIGEST)
+        self.assertEqual(result["profileSha256"], checker.YARN_REHEARSALS[REPOSITORY].digest)
+        expected = hashlib.sha256(bytes.fromhex(result["sharedSourceSha256"]))
+        expected.update(bytes.fromhex(result["profileSha256"]))
+        self.assertEqual(result["sourceSha256"], expected.hexdigest())
         self.assertEqual(result["publishersChecked"], 0)
         with self.assertRaises(checker.PolicyError):
             checker.check_invocations(

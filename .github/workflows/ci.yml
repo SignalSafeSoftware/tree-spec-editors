@@ -34,6 +34,11 @@ jobs:
       - name: Require private verification in the owning repository
         if: github.repository != 'SignalSafeSoftware/tree-spec-editors' || !github.event.repository.private || github.event.repository.fork
         run: exit 1
+      - name: Require a full rehearsal for release approval
+        if: github.event_name == 'workflow_dispatch' && inputs.package != '' && (inputs.release_candidate != '' || (inputs.release_approval || 'none') != 'none')
+        run: |
+          echo "::error::Leave package blank when requesting release approval or specifying a release candidate."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
@@ -286,7 +291,7 @@ jobs:
           yarn lint scripts tests
           yarn dedupe --check
           yarn npm audit --all --recursive
-          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/check-paths.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/check-paths.test.mjs tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/release-policy.mjs --test-coverage-include=scripts/check-paths.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/check-paths.test.mjs tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
           npm run audit:dependencies
       - name: Verify the selected archives together with both React peers
         env:

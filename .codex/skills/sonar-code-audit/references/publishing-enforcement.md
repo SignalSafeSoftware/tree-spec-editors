@@ -214,6 +214,17 @@ reports zero verified publishers and always returns `publish: false` on success.
 The separate `--policy` and live inventory requirements still apply to any
 publisher. Never accept a rehearsal as a release gate or authorization.
 
+Platform owns the files in `YARN_SHARED_INPUTS`. Edit them once there. Copy
+the reviewed bytes from a clean Platform revision into each private checkout
+at the same paths. Only replace previously verified mirrors. Stop on local
+edits or symlinks. No credential or cross-repository fetch is needed in CI.
+The trusted verifier checks one shared digest in every checkout. Keep
+`scripts/release-policy.mjs` local. Each repository independently pins its
+allowed hooks, registry configuration, receipt format and evidence retention.
+The report binds both pins in `sourceSha256` by hashing the raw shared digest
+followed by the raw profile digest. Refresh dispatch evidence for the final
+revision after any change.
+
 The profile binds each workflow and named helper to reviewed contents. If it
 changes, inspect the complete diff from the reviewed revision, including local
 actions, permission inheritance, credentials, registry selection, lifecycle

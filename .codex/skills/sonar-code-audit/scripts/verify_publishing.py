@@ -1010,7 +1010,18 @@ class YarnRehearsal:
     gates: tuple[str, ...] = ("complete", "verify")
 
 
-YARN_INPUTS = (".yarnrc.yml", "scripts/check-paths.mjs", "tests/check-paths.test.mjs", "scripts/release.mjs", "tests/rehearse-release.sh")
+# Exact source mirrors from Platform. Review a common change once, independently
+# of the five workflow and local archive policy profiles.
+YARN_SHARED_INPUTS = (
+    "scripts/release.mjs",
+    "scripts/workspaces.mjs",
+    "scripts/check-paths.mjs",
+    "tests/check-paths.test.mjs",
+    "scripts/private-signature.mjs",
+    "tests/private-signature.test.mjs",
+)
+YARN_SHARED_DIGEST = "bcdb5acc6c2ce840fa3b719179aa645a09f1f4e1405504fdd9b6043334c649e9"
+YARN_INPUTS = (".yarnrc.yml", "scripts/release-policy.mjs", "tests/release.test.mjs", "tests/rehearse-release.sh")
 PAIRED_INPUTS = YARN_INPUTS + (
     ".github/actions/setup/action.yml",
     "scripts/rehearse.py",
@@ -1021,7 +1032,6 @@ PAIRED_INPUTS = YARN_INPUTS + (
 EDITOR_INPUTS = YARN_INPUTS + (
     ".github/actions/setup-packages/action.yml",
     "scripts/rehearse.mjs",
-    "scripts/workspaces.mjs",
 )
 
 
@@ -1029,10 +1039,8 @@ def evidence_inputs(name: str, fixture: str) -> tuple[str, ...]:
     # The trusted host installs the shared authority separately. Pin the local reader and its tests here.
     return (
         "scripts/private-provenance.mjs",
-        "scripts/private-signature.mjs",
         f"scripts/collect-{name}.mjs",
         f"scripts/{name}-evidence.mjs",
-        "tests/private-signature.test.mjs",
         f"tests/collect-{name}.test.mjs",
         f"tests/{name}-evidence.test.mjs",
         f"tests/{fixture}.mjs",
@@ -1046,17 +1054,19 @@ def planned_inputs(name: str) -> tuple[str, ...]:
         "scripts/audit-dependencies.mjs",
         "tests/audit-dependencies.test.mjs",
         "tests/rehearse.test.mjs",
-        "tests/release.test.mjs",
     )
 
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "3b12d0e26c6e62e36006258ad135fd14debf54295968de86cc5666d523a31e95",
-        PAIRED_INPUTS,
+        "863ed3e276cf55d0722db6221ff3cbd721fef0b84580d1209fa7aae9d06f071e",
+        PAIRED_INPUTS + evidence_inputs("platform", "platform-fixture") + (
+            "scripts/private-profile.mjs",
+            "tests/private-release.test.mjs",
+        ),
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "7c8769a788e4462e68adf55b66a0f5c4d1ffd87ab53aaba8add89d300e8e350d",
+        "f17f62e5412479ecb570b523010515307b07aa6ad81b0a0a2da0150a2e215c98",
         PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
             "scripts/prepare-page.mjs",
             "tests/prepare-page.test.mjs",
@@ -1065,7 +1075,7 @@ YARN_REHEARSALS = {
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "10b55af9dc1c977b035c8dcbd2ad3a87674b69acebde4ebb362f0dfdc785e77f",
+        "d1153f79885f4f4d5321009c7d4e535e4fc92be1c4165a2a007d69d6fb17c972",
         EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
@@ -1077,7 +1087,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "be0432493e2ee05e6b9d6baf8a7d41004962d608b02aa2d346c50f38a157c8cb",
+        "c825801636e41a53b9e58c9ac4a31ff6f64eefdadf55e9d150a0f112e054198e",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1087,7 +1097,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "023e5911cb8015af8cf30fc049fa6ca4b6a06e0ac326773cf600f791c08d82a5",
+        "a578a44d18146c6129503cfb579ace7096b00ebdb98441c9a5012957d67c5c14",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),
@@ -1137,6 +1147,8 @@ def verify_yarn_rehearsal(root: Path, repository: str) -> dict[str, object]:
         repository,
     )
     require_gates(job_at(workflows, "ci.yml", "release"), list(profile.gates), "Yarn replay")
+    shared = rehearsal_digest(root, {}, YARN_SHARED_INPUTS)
+    require(shared == YARN_SHARED_DIGEST, "unreviewed shared Yarn sources")
     actual = rehearsal_digest(root, workflows, profile.paths)
     require(actual == profile.digest, f"unreviewed Yarn rehearsal sources: {actual}")
     return {
@@ -1144,7 +1156,9 @@ def verify_yarn_rehearsal(root: Path, repository: str) -> dict[str, object]:
         "repository": repository,
         "status": "passed",
         "scope": "yarn-rehearsal-only",
-        "sourceSha256": actual,
+        "sharedSourceSha256": shared,
+        "profileSha256": actual,
+        "sourceSha256": hashlib.sha256(bytes.fromhex(shared + actual)).hexdigest(),
         "workflowsChecked": len(workflows),
         "publishersChecked": 0,
         "publish": False,
