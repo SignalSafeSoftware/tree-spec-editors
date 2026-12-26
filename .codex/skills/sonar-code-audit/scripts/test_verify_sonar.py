@@ -1597,6 +1597,48 @@ class CredentialSeparation(unittest.TestCase):
             self.assertEqual(reader.token, "unit-read")
             self.assertIsNot(analysis, reader)
 
+    def test_private_monorepos_require_distinct_scanner_and_reader_before_lookup(self):
+        for name in ("platform", "learning", "simulator", "tree-spec-editors", "content-editors"):
+            project = "SignalSafeSoftware_" + name
+            for scan, read in (
+                ("unit-analysis", None),
+                ("unit-analysis", ""),
+                ("unit-analysis", " "),
+                ("unit-analysis", "unit-analysis"),
+                ("unit-analysis", " unit-analysis"),
+                (" ", "unit-read"),
+            ):
+                env = {"SONAR_TOKEN": scan}
+                if read is not None:
+                    env["SONAR_READ_TOKEN"] = read
+                with (
+                    self.subTest(project=project, scan=scan, read=read),
+                    patch.dict(os.environ, env, clear=True),
+                    patch.object(verifier, "public_reader") as public,
+                    self.assertRaisesRegex(verifier.VerificationError, "distinct"),
+                ):
+                    verifier.credential_clients(project)
+                public.assert_not_called()
+
+    def test_private_inventory_rejects_missing_reader_and_denied_access_without_retry(self):
+        project = "SignalSafeSoftware_learning"
+        with patch.dict(
+            os.environ, {"SONAR_TOKEN": "unit-analysis", "SONAR_READ_TOKEN": "unit-read"}, clear=True
+        ):
+            scanner, reader = verifier.credential_clients(project)
+        self.assertEqual((scanner.token, reader.token), ("unit-analysis", "unit-read"))
+        args = (scanner, project, {"branch": "main"}, "task-1", ProviderReports.revision)
+        with (
+            patch.object(scanner, "read") as scanning,
+            patch.object(reader, "read", side_effect=verifier.VerificationError("denied")) as reading,
+        ):
+            with self.assertRaisesRegex(verifier.VerificationError, "distinct"):
+                verifier.collect(*args)
+            with self.assertRaisesRegex(verifier.VerificationError, "denied"):
+                verifier.collect(*args, read_client=reader)
+        reading.assert_called_once()
+        scanning.assert_not_called()
+
     def test_public_reads_require_exact_anonymous_project_identity(self):
         public = {"key": "example", "qualifier": "TRK", "visibility": "public"}
         invalid = [

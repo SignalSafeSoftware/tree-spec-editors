@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 import config from '../vitest.config.ts';
@@ -24,4 +25,12 @@ test('the package configuration instruments all authored tools and examples with
     assert.deepEqual(config.test.coverage.reporter, ['text', 'json-summary', 'lcov']);
     assert.equal(config.test.coverage.reportsDirectory, 'coverage');
     assert.deepEqual(config.test.server.deps.inline, ['@signalsafe/tree-spec-editor-core', '@signalsafe/tree-spec']);
+});
+
+test('the distributed example diagram carries its React Flow stylesheet license', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    assert.ok(pkg.files.includes('docs'));
+    const notice = readFileSync(new URL('../docs/THIRD-PARTY-NOTICES.txt', import.meta.url), 'utf8');
+    assert.match(notice, /webkid GmbH/);
+    assert.match(notice, /Permission is hereby granted/);
 });

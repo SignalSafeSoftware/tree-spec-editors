@@ -26,6 +26,13 @@ from typing import IO, Any, TextIO
 HOST = "https://sonarcloud.io"
 SCA_ENDPOINT = "sca/issues-releases"
 SCA_HOST = "https://api.sonarcloud.io"
+PRIVATE_PROJECTS = frozenset({
+    "SignalSafeSoftware_platform",
+    "SignalSafeSoftware_learning",
+    "SignalSafeSoftware_simulator",
+    "SignalSafeSoftware_tree-spec-editors",
+    "SignalSafeSoftware_content-editors",
+})
 GENERATED_BY = "signalsafe-sonar-verifier"
 FORMAT_VERSION = 1
 COVERAGE = ("lines_to_cover", "uncovered_lines", "conditions_to_cover", "uncovered_conditions")
@@ -807,6 +814,15 @@ def nondefault_branch_scope(
     )
 
 
+def require_private_reader(project: str, scanner: str | None, reader: str | None) -> None:
+    if project not in PRIVATE_PROJECTS:
+        return
+    if scanner == reader or any(not value or re.search(r"\s", value) for value in (scanner, reader)):
+        raise VerificationError(
+            "Private Sonar inventory requires distinct scanner and reader credentials"
+        )
+
+
 def collect(
     client: Client,
     project: str,
@@ -818,6 +834,7 @@ def collect(
     native_inventory: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     provider = client if read_client is None else read_client
+    require_private_reader(project, client.token, provider.token)
     before = revision_evidence(provider, project, scope, revision)
     if scope.get("branch") == default_branch and before.get("isMain") is not True:
         raise VerificationError("Git default branch is not the Sonar main branch")
@@ -922,6 +939,7 @@ def credential_clients(project: str) -> tuple[Client, Client]:
         raise VerificationError("SONAR_TOKEN is unavailable; analysis evidence is unknown")
     analysis = Client(token)
     read_token = os.environ.get("SONAR_READ_TOKEN")
+    require_private_reader(project, token, read_token)
     if read_token:
         return analysis, Client(read_token)
     return analysis, public_reader(project) or analysis
