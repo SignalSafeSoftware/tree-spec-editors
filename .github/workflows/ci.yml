@@ -41,7 +41,7 @@ jobs:
             github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.default_branch == 'main')))
         run: exit 1
       - name: Require a full rehearsal for release approval
-        if: github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.package != '' && (inputs.release_candidate != '' || (inputs.release_approval || 'none') != 'none')
+        if: github.event.repository.visibility == 'public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.package != '' && (inputs.release_candidate != '' || (inputs.release_approval || 'none') != 'none')
         run: |
           echo "::error::Leave package blank when requesting release approval or specifying a release candidate."
           exit 1
@@ -328,13 +328,16 @@ jobs:
         run: |
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
-            import { prepare } from "./scripts/release.mjs";
+            import { prepare, verifyDispatch } from "./scripts/release.mjs";
+            if (process.env.RELEASE_CANDIDATE || process.env.RELEASE_APPROVAL !== "none") {
+              verifyDispatch(process.env, JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH)));
+            }
             prepare(process.argv[1], JSON.parse(readFileSync("coverage/rehearsal.json")), process.env);
           ' "$RUNNER_TEMP/candidates"
           echo "sha256=$(sha256sum coverage/rehearsal.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: candidate
-        if: github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.release_approval != 'none' && inputs.release_candidate != ''
+        if: github.event.repository.visibility == 'public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.release_approval != 'none' && inputs.release_candidate != ''
         with:
           name: yarn-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/yarn-candidate
@@ -347,7 +350,7 @@ jobs:
           path: coverage/rehearsal.json
           if-no-files-found: error
           retention-days: 7
-      - name: Record the private rehearsal receipt
+      - name: Record the rehearsal receipt
         env:
           ARTIFACT_ID: ${{ steps.receipt.outputs.artifact-id }}
           DIGEST: ${{ steps.receipt.outputs.artifact-digest }}
@@ -499,7 +502,7 @@ jobs:
   release:
     name: Check label and owner approval (publishing paused)
     needs: [complete, consumers]
-    if: github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && needs.complete.result == 'success' && needs.consumers.result == 'success' && inputs.release_candidate != ''
+    if: github.event.repository.visibility == 'public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && needs.complete.result == 'success' && needs.consumers.result == 'success' && inputs.release_candidate != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -510,11 +513,11 @@ jobs:
       RELEASE_APPROVAL: ${{ inputs.release_approval || 'none' }}
       RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
     steps:
-      - name: Require private protected main and a complete request
+      - name: Require public protected main and a complete request
         env:
           RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
           CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
-          TRUSTED: ${{ github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.archived == false && github.event.repository.private && !github.event.repository.fork && github.ref == 'refs/heads/main' && github.ref_protected }}
+          TRUSTED: ${{ github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.archived == false && github.event.repository.visibility == 'public' && github.event.repository.private == false && !github.event.repository.fork && github.ref == 'refs/heads/main' && github.ref_protected }}
         run: |
           test "$TRUSTED" = true
           test "$GITHUB_REPOSITORY_ID" = 1513343446
@@ -569,7 +572,11 @@ jobs:
               | select(length == 1) | .[0].number')
           [[ $pr =~ ^[1-9][0-9]*$ ]] || exit 1
           gh api "$api/pulls/$pr" > "$RUNNER_TEMP/pr.json"
+          jq -e --argjson number "$pr" --argjson id "$GITHUB_REPOSITORY_ID" '
+            .number == $number and .base.repo.id == $id and .head.repo.id == $id
+          ' "$RUNNER_TEMP/pr.json" > /dev/null
           main=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
+          unset GH_TOKEN
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { approve } from "./scripts/release.mjs";

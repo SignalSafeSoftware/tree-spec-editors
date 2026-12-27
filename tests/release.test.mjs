@@ -5,7 +5,8 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sym
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { approve, channel, diagnostics, packageFiles, packForConsumer, prepare, replay } from '../scripts/release.mjs';
+import { approve, channel, diagnostics, packageFiles, packForConsumer, prepare, replay, verifyDispatch } from '../scripts/release.mjs';
+import { successor } from '../scripts/release-policy.mjs';
 
 const repo = {full_name: 'owner/example'};
 function fixture(version, label, approval) {
@@ -21,6 +22,35 @@ function fixture(version, label, approval) {
     const receipt = {publish: false, revision: 'merge', runId: '10', runAttempt: '1', packages: [pkg]};
     return {env, pr, receipt};
 }
+
+test('public rehearsal requires a fresh owner dispatch on the exact protected successor', () => {
+    const {env} = fixture('1.0.0', 'stable', 'production');
+    Object.assign(env, {
+        GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF_PROTECTED: 'true',
+        GITHUB_ACTOR: 'denverprogrammer', GITHUB_TRIGGERING_ACTOR: 'denverprogrammer',
+        GITHUB_REPOSITORY: successor.name, GITHUB_REPOSITORY_ID: String(successor.id),
+        GITHUB_REPOSITORY_OWNER_ID: '274973613',
+    });
+    const repository = {
+        full_name: successor.name, id: successor.id, owner: {id: 274973613}, default_branch: 'main',
+        visibility: 'public', private: false, archived: false, fork: false,
+    };
+    const inputs = {release_candidate: env.RELEASE_CANDIDATE, release_approval: 'production', package: successor.selector};
+    const event = {repository, inputs};
+    verifyDispatch(env, event);
+    for (const key of Object.keys(env)) {
+        if (key !== 'GITHUB_RUN_ID' && key !== 'GITHUB_SHA') {
+            assert.throws(() => verifyDispatch({...env, [key]: 'wrong'}, event));
+        }
+    }
+    for (const key of Object.keys(repository)) {
+        assert.throws(() => verifyDispatch(env, {...event, repository: {...repository, [key]: true}}));
+    }
+    assert.throws(() => verifyDispatch(env, {...event, inputs: {...inputs, package: 'subset'}}));
+    delete inputs.package;
+    if (successor.selector) assert.throws(() => verifyDispatch(env, event));
+    else verifyDispatch(env, event);
+});
 
 test('one fresh owner dispatch approves only the matching version and channel', () => {
     for (const [version, label] of [['1.0.0', 'stable'], ['1.0.0-alpha.1', 'alpha'], ['1.0.0-beta.0', 'beta'],
@@ -141,6 +171,10 @@ test('Yarn rehearses only consumer-tested bytes and stages only an explicit requ
         prepare(root, receipt, env);
         assert(!existsSync(dest));
         env.RELEASE_CANDIDATE = pkg.name + '@' + pkg.version;
+        assert.throws(() => prepare(root, receipt, env));
+        receipt.packages[0].status = 'occupied';
+        assert.throws(() => prepare(root, receipt, env), /unused package version/);
+        receipt.packages[0].status = 'unpublished';
         assert.throws(() => prepare(root, receipt, env));
         env.DIST_TAG = channel(pkg.version);
         env.RELEASE_APPROVAL = env.DIST_TAG === 'latest' ? 'production' : 'prerelease';

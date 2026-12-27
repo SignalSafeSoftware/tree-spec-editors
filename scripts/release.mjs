@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rename
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 // Shared from Platform. The rehearsal verifier pins this file across all five workspaces.
-import { archiveSeal, checkManifest, repo, retainEvidence } from './release-policy.mjs';
+import { archiveSeal, checkManifest, repo, retainEvidence, successor } from './release-policy.mjs';
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
 const byName = (left, right) => left.localeCompare(right, 'en');
@@ -31,6 +31,36 @@ function selected(receipt, request) {
     return matches[0];
 }
 
+// Public successors only. A dispatch selects one dry replay and confers no write access.
+export function verifyDispatch(env, event) {
+    const source = event.repository;
+    assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+    assert.equal(env.GITHUB_REF, 'refs/heads/main');
+    assert.equal(env.GITHUB_REF_PROTECTED, 'true');
+    assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
+    assert.equal(env.GITHUB_ACTOR_ID, '13615806');
+    assert.equal(env.GITHUB_ACTOR, 'denverprogrammer');
+    assert.equal(env.GITHUB_TRIGGERING_ACTOR, env.GITHUB_ACTOR);
+    assert.equal(env.GITHUB_REPOSITORY, successor.name);
+    assert.equal(env.GITHUB_REPOSITORY_ID, String(successor.id));
+    assert.equal(env.GITHUB_REPOSITORY_OWNER_ID, '274973613');
+    assert.equal(source.id, successor.id);
+    assert.equal(source.owner.id, 274973613);
+    assert.equal(source.full_name, successor.name);
+    assert.equal(source.default_branch, 'main');
+    assert.equal(source.visibility, 'public');
+    assert.equal(source.private, false);
+    assert.equal(source.archived, false);
+    assert.equal(source.fork, false);
+    assert.equal(event.inputs.release_candidate, env.RELEASE_CANDIDATE);
+    assert.equal(event.inputs.release_approval, env.RELEASE_APPROVAL);
+    assert.equal(event.inputs.package ?? '', successor.selector, 'Full rehearsal required');
+}
+
+function approvalFor(tag) {
+    return tag === 'latest' ? 'production' : 'prerelease';
+}
+
 export function approve(env, main, pr, receipt) {
     assert.equal(env.GITHUB_ACTOR_ID, '13615806', 'Only the release owner may approve');
     assert.equal(env.GITHUB_TRIGGERING_ACTOR, env.GITHUB_ACTOR);
@@ -52,7 +82,7 @@ export function approve(env, main, pr, receipt) {
     const stable = tag === 'latest';
     const labels = pr.labels.map(label => label.name).filter(name => /^release:/i.test(name));
     assert.deepEqual(labels, ['release:' + (stable ? 'stable' : tag)], 'Expected exactly one matching release label');
-    assert.equal(env.RELEASE_APPROVAL, stable ? 'production' : 'prerelease');
+    assert.equal(env.RELEASE_APPROVAL, approvalFor(tag));
     return tag;
 }
 
@@ -141,7 +171,11 @@ function workspace(root, pkg) {
         return identity(read(join(repo, manifest))) === identity(pkg);
     });
     assert.equal(paths.length, 1, 'Expected matching workspace');
-    return join(root, paths[0]);
+    const cwd = join(root, paths[0]);
+    assert.deepEqual(read(join(cwd, 'package.json')).repository, {
+        type: 'git', url: 'git+https://github.com/' + successor.name + '.git', directory: paths[0],
+    }, 'Unexpected npm source repository');
+    return cwd;
 }
 
 // Only omit Yarn's per-file progress records. Keep diagnostics, even if they include a file.
@@ -238,8 +272,10 @@ export function prepare(directory, receipt, env, evidenceDirectory) {
     const request = env.RELEASE_CANDIDATE;
     if (request || env.RELEASE_APPROVAL !== 'none') {
         assert.equal(env.GITHUB_REF, 'refs/heads/main');
-        assert.match(env.RELEASE_APPROVAL, /^(prerelease|production)$/);
-        assert.match(selected(receipt, request).name, /^@signalsafe\//);
+        const candidate = selected(receipt, request);
+        assert.match(candidate.name, /^@signalsafe\//);
+        assert.equal(candidate.status, 'unpublished', 'Expected an unused package version');
+        assert.equal(env.RELEASE_APPROVAL, approvalFor(channel(candidate.version)));
     }
     const packages = receipt.packages.filter(pkg => pkg.name.startsWith('@signalsafe/'));
     assert(packages.length > 0);

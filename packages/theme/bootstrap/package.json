@@ -3,7 +3,8 @@
     "version": "0.3.22",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/SignalSafeSoftware/tree-spec-editor-theme-bootstrap.git"
+        "url": "git+https://github.com/SignalSafeSoftware/tree-spec-editors.git",
+        "directory": "packages/theme/bootstrap"
     },
     "type": "module",
     "description": "Bootstrap-token theme for @signalsafe/tree-spec-editor semantic classes.",

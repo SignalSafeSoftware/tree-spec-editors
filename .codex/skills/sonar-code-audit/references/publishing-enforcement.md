@@ -195,10 +195,10 @@ and remaining broader scopes explicitly. Source enforcement does not disable a
 registry's other account-level authentication mechanisms, and this maintenance
 work does not itself authorize a package release or credential revocation.
 
-## Private Yarn rehearsal
+## Public Yarn rehearsal
 
-Platform, Learning, Simulator, TreeSpec Editors and Content Editors are private
-and rehearsal-only. Keep registry writes, staging and grant changes disabled.
+Platform, Learning, Simulator, TreeSpec Editors and Content Editors are public
+successors with private originals. The successors are rehearsal-only. Keep registry writes, staging and grant changes disabled.
 A merged same-repository PR with one matching label selects a channel. Require
 a fresh first-attempt owner dispatch on current main for the exact package,
 version and revision. Use prerelease approval for `release:alpha`,
@@ -225,9 +225,27 @@ or by 2027-01-02 00:00 UTC, whichever comes first. Reopen when proof lapses.
 A Safe entry alone cannot qualify an artifact. Preserve withdrawal checks,
 all audit identities and the publication hold.
 
+### Public successor boundary
+
+Use the public repository and owner IDs, the exact caller and protected
+main, never an original grant or a private rehearsal signature. Require a
+complete run and one same-repository merged PR on the selected revision.
+Reject partial selection and occupied versions. Learning must retire the
+source-built Page override before any labeled rehearsal. Keep private report
+uploads disabled on public runs.
+
+Future cutover needs separately approved stage-only OIDC with a protected
+environment, fresh reviewed grants, verified public build provenance for the
+tested digest and independent approval using npm 2FA. Verify the unique stage
+ID and read back the exact package, version, digest and channel before approval.
+A successful CLI exit or dry-run mode flag is insufficient. Reject missing or
+extra attachments, mismatched bytes and unsigned or unverified provenance.
+Keep the registry signature, attestation and consumer checks below. Do not
+enable a writer or mint credentials in a rehearsal.
+
 ### Private npm cutover requirements
 
-This exception to the standalone npm process covers only the five private
+This exception to the standalone npm process covers only the private originals of the five
 workspaces listed above. Keep the public-source policy and PyPI checks intact.
 The following requirements govern a future, separately authorized cutover.
 No rehearsal, label, signed hold or historical grant permits a registry write.
@@ -287,7 +305,7 @@ Recheck live state at each transfer and approval. Do not create placeholders.
 ### Rehearsal verification
 
 Platform owns the files in `YARN_SHARED_INPUTS`. Edit them once there. Copy
-the reviewed bytes from a clean Platform revision into each private checkout
+the reviewed bytes from a clean Platform revision into each successor checkout
 at the same paths. Only replace previously verified mirrors. Stop on local
 edits or symlinks. No credential or cross-repository fetch is needed in CI.
 The trusted verifier checks one shared digest in every checkout. Keep
