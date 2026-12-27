@@ -71,8 +71,9 @@ export function App() {
                         createdAt: null,
                         updatedAt: null,
                     }}
-                    onSaveDraft={async () => {
+                    onSaveDraft={() => {
                         setStatus('Sample draft saved in this tab.');
+                        return Promise.resolve();
                     }}
                 />
             </main>
