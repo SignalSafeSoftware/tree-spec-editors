@@ -35,6 +35,9 @@ function selected(receipt, request) {
 export function verifyDispatch(env, event) {
     const source = event.repository;
     assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+    assert.equal(env.GITHUB_WORKFLOW_REF, successor.name + '/.github/workflows/ci.yml@refs/heads/main');
+    assert.match(env.GITHUB_SHA, /^[0-9a-f]{40}$/);
+    assert.equal(env.GITHUB_WORKFLOW_SHA, env.GITHUB_SHA);
     assert.equal(env.GITHUB_REF, 'refs/heads/main');
     assert.equal(env.GITHUB_REF_PROTECTED, 'true');
     assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
