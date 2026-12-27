@@ -21,7 +21,7 @@ const encode = data => Buffer.from(JSON.stringify(data));
 
 // Use the separately SHA-512-pinned npm distribution from runner setup.
 // Never resolve trust libraries from a candidate's workspace or environment.
-function toolchain() {
+export function toolchain() {
     const cli = realpathSync(join(dirname(process.execPath), 'npm'));
     const root = join(dirname(cli), '../package.json');
     assert.equal(cli, join(dirname(root), 'bin/npm-cli.js'));
@@ -59,8 +59,9 @@ function inspect(request) {
     assert.deepEqual(Object.keys(attachment), ['content_type', 'data', 'length']);
     assert.equal(attachment.content_type, mediaType);
     assert.equal(typeof attachment.data, 'string');
-    assert.equal(attachment.length, Buffer.byteLength(attachment.data));
-    assert(attachment.length <= 1024 * 1024);
+    // Yarn records JavaScript string length. Limit the actual UTF-8 payload independently.
+    assert.equal(attachment.length, attachment.data.length, 'Invalid signature length');
+    assert(Buffer.byteLength(attachment.data) <= 1024 * 1024, 'Exceeded signature size limit');
     delete files[proof];
     return {data, body, bundleBytes: Buffer.from(attachment.data)};
 }
@@ -139,16 +140,21 @@ export async function verifyPublicTransfer(approved, request, runId) {
     assert(isDeepStrictEqual(checked.repository, {
         type: 'git', url: 'git+' + repository + '.git', directory: packages.get(name).dir,
     }), 'Unexpected archive origin');
-    const invocation = repository + '/actions/runs/' + runId + '/attempts/1';
-    const bundle = canonical(bundleBytes);
-    assert.equal(bundle.mediaType, mediaType);
-    assert.equal(bundle.dsseEnvelope.payloadType, 'application/vnd.in-toto+json');
-    const expected = encode(statement(approved, runId, invocation)).toString('base64');
-    assert(bundle.dsseEnvelope.payload === expected, 'Unexpected provenance statement');
-    checkSigner(await verifiedSigner(bundle), revision, invocation);
+    await verifyBuild(approved, runId, canonical(bundleBytes));
     return Object.freeze({
         decision: 'hold', staged: false, publish: false, provenanceVerified: true,
         name, version, channel, revision, runId, sha256: checked.sha256, integrity: checked.integrity,
         bodySHA256: digest(body), bundleSHA256: digest(bundleBytes),
     });
+}
+
+// The registry may reserialize the outer bundle. Verify the signed statement and identity again.
+export async function verifyBuild(approved, runId, bundle) {
+    const invocation = repository + '/actions/runs/' + runId + '/attempts/1';
+    const {revision} = approved;
+    assert.equal(bundle.mediaType, mediaType);
+    assert.equal(bundle.dsseEnvelope.payloadType, 'application/vnd.in-toto+json');
+    const expected = encode(statement(approved, runId, invocation)).toString('base64');
+    assert(bundle.dsseEnvelope.payload === expected, 'Unexpected provenance statement');
+    checkSigner(await verifiedSigner(bundle), revision, invocation);
 }

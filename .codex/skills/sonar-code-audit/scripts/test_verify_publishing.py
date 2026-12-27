@@ -1390,6 +1390,43 @@ class YarnRehearsalTests(unittest.TestCase):
         profile = checker.YarnRehearsal(digest, paths)
         self.enterContext(patch.dict(checker.YARN_REHEARSALS, {REPOSITORY: profile}))
 
+    def test_core_pilot_is_not_a_rehearsal_or_an_unrestricted_writer(self):
+        repo = checker.PILOT_REPOSITORY
+        self.verify["run"] = self.verify["run"].replace("--yarn-rehearsal", "--yarn-stage-pilot")
+        stage = {
+            "needs": ["complete", "verify", "release"],
+            "if": GATED.replace("publishing-policy", "complete").replace("publishing-inventory", "verify")
+            + " && needs.release.result == 'success'",
+            "runs-on": "ubuntu-latest",
+            "permissions": {"contents": "read", "pull-requests": "read", "id-token": "write"},
+            "environment": {"name": "npm", "deployment": False},
+            "steps": [{"run": "node stage-fixture.mjs"}],
+        }
+        self.workflow["jobs"]["stage_core"] = stage
+        self.file.write_text(dump_workflow(self.workflow))
+        with self.assertRaisesRegex(checker.PolicyError, "pilot restricted"):
+            checker.verify_yarn_rehearsal(self.root, REPOSITORY, pilot=True)
+        with self.assertRaisesRegex(checker.PolicyError, "only read"):
+            checker.verify_yarn_rehearsal(self.root, repo)
+        for file in checker.PILOT_INPUTS:
+            path = self.root / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"reviewed")
+        profile = checker.YARN_REHEARSALS[REPOSITORY]
+        digest = checker.rehearsal_digest(self.root, checker.read_workflows(self.root), profile.paths + checker.PILOT_INPUTS)
+        with patch.dict(checker.YARN_REHEARSALS, {repo: profile}), patch.object(checker, "PILOT_DIGEST", digest):
+            out = io.StringIO()
+            with chdir(self.root):
+                self.assertEqual(checker.main(["--root", ".", "--repository", repo, "--yarn-stage-pilot"], out=out), 0)
+            self.assertEqual(json.loads(out.getvalue())["scope"], "core-stage-source-only")
+            for change in ({"environment": "other"}, {"permissions": {"contents": "write"}},
+                           {"needs": ["verify"]}, {"runs-on": "self-hosted"},
+                           {"steps": [{"run": "npm publish"}]}):
+                with self.subTest(change=change), patch.dict(stage, change):
+                    self.file.write_text(dump_workflow(self.workflow))
+                    with self.assertRaises(checker.PolicyError):
+                        checker.verify_yarn_rehearsal(self.root, repo, pilot=True)
+
     def test_replay_requires_the_correct_producer(self):
         for name, job, gates in [
             ("learning", "verify", ("complete", "verify")),
@@ -1424,9 +1461,11 @@ class YarnRehearsalTests(unittest.TestCase):
             "scripts/public-transfer.mjs",
             "scripts/stage.mjs",
             "scripts/stage-readback.mjs",
+            "scripts/registry-evidence.mjs",
             "tests/transfer.test.mjs",
             "tests/public-transfer.test.mjs",
             "tests/stage-readback.test.mjs",
+            "tests/registry-evidence-cases.mjs",
             "tests/stage.test.mjs",
             "tests/transfer-fixture.mjs",
         }.issubset(checker.YARN_SHARED_INPUTS))

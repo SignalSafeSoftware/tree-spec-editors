@@ -2,11 +2,11 @@
 // No approval operation exists here. A successful readback is evidence only.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { channel } from './release.mjs';
 
 const registry = 'https://registry.npmjs.org';
 const digest = data => createHash('sha256').update(data).digest('hex');
-const hash = /^[a-f0-9]{64}$/;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 async function read(token, suffix, limit) {
@@ -43,53 +43,41 @@ async function record(token, suffix) {
     }
 }
 
-async function listed(token, name, version, id) {
-    const ids = new Set();
-    let total, match, page = 0;
-    do {
-        const query = new URLSearchParams({package: name, page, perPage: 100});
-        const result = await record(token, '?' + query);
-        total ??= result.total;
-        assert(Number.isSafeInteger(total) && total > 0 && total <= 1000);
-        assert.equal(result.page, page);
-        assert.equal(result.total, total);
-        assert.equal(result.perPage, 100);
-        assert(Array.isArray(result.items));
-        assert.equal(result.items.length, Math.min(100, total - ids.size));
-        for (const row of result.items) {
-            assert.match(row.id, uuid);
-            assert(!ids.has(row.id), 'Duplicate stage');
-            ids.add(row.id);
-            assert.equal(row.packageName, name);
-            if (row.version === version) {
-                assert.equal(row.id, id, 'Conflicting stage ID');
-                match = row;
-            }
-        }
-        page++;
-    } while (ids.size < total);
-    assert(match, 'Stage missing');
-    return match;
+async function singleStage(token, name) {
+    const query = new URLSearchParams({package: name, page: 0, perPage: 100});
+    const page = await record(token, '?' + query);
+    assert.deepEqual(new Set(Object.keys(page)), new Set(['items', 'page', 'perPage', 'total']));
+    assert.equal(page.page, 0);
+    assert.equal(page.total, 1, 'Expected exactly one pending package stage');
+    assert.equal(page.perPage, 100);
+    assert(Array.isArray(page.items));
+    assert.equal(page.items.length, 1);
+    return page.items[0];
 }
 
-function checkBundle(view, key, expected) {
-    // npm's documented view does not guarantee signature readback. Stay on
-    // hold unless the registry itself supplies the reviewed attachment.
-    const bundle = view._attachments?.[key];
-    assert(bundle, 'Missing authenticated stage provenance. Keep publication on hold.');
-    assert.deepEqual(Object.keys(view._attachments), [key], 'Unexpected stage attachments');
+// npm normally exposes only metadata. If it supplies attachments they must
+// contain exactly one valid signature, independently matched by reviewStage.
+function bundleDigest(view, key) {
+    if (!Object.hasOwn(view, '_attachments')) return null;
+    const files = view._attachments;
+    assert(files && Object.getPrototypeOf(files) === Object.prototype, 'Malformed stage attachments');
+    assert.deepEqual(Object.keys(files), [key], 'Unexpected stage attachments');
+    const bundle = files[key];
+    assert.deepEqual(new Set(Object.keys(bundle)), new Set(['content_type', 'data', 'length']));
     assert.equal(bundle.content_type, 'application/vnd.dev.sigstore.bundle.v0.3+json');
     assert.equal(typeof bundle.data, 'string');
-    assert.equal(bundle.length, Buffer.byteLength(bundle.data));
-    assert.equal(digest(bundle.data), expected, 'Staged signature differs');
+    assert.equal(bundle.length, bundle.data.length);
+    assert(bundle.length > 0 && Buffer.byteLength(bundle.data) <= 1024 * 1024);
+    return digest(bundle.data);
 }
 
-// approved and proof must come from the same independently verified public
-// transfer. Use the actual Yarn stage response and trusted run timestamps.
-export async function verifyStageReadback(approved, receipt, proof, {token, actor, start, end, runId}) {
+// A registry observation alone cannot establish provenance. Only reviewStage
+// can bind these observations to the verified signed upload.
+export async function readStageEvidence(approved, receipt, review, shasum) {
+    const {token, actor, start, end, runId, stageId} = review;
     assert(!process.env.CI && !process.env.GITHUB_ACTIONS, 'Maintainer review outside CI required');
     assert(typeof token === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(token), 'Missing maintainer access');
-    assert(typeof actor === 'string' && actor.trim() !== '');
+    assert.equal(actor, 'GitHub Actions');
     assert(Number.isSafeInteger(start) && Number.isSafeInteger(end));
     assert(start <= end && end <= Date.now() && Date.now() - start < 86400000);
     const {name, version, revision, sha256, integrity} = approved;
@@ -103,34 +91,27 @@ export async function verifyStageReadback(approved, receipt, proof, {token, acto
     assert.equal(integrity, 'sha512-' + createHash('sha512').update(archive).digest('base64'));
     assert.match(revision, /^[a-f0-9]{40}$/);
     assert.match(runId, /^[1-9]\d{0,19}$/);
-    const claims = {name, version, channel: approved.channel, revision, runId, sha256, integrity,
-        decision: 'hold', provenanceVerified: true, publish: false, staged: false};
-    for (const [key, value] of Object.entries(claims)) assert.equal(proof[key], value);
-    const {bodySHA256, bundleSHA256} = proof;
-    assert.match(bodySHA256, hash);
-    assert.match(bundleSHA256, hash);
-    const {stageId} = receipt;
     assert.match(stageId, uuid);
-    const staged = {name, version, tag: approved.channel, registry, access: 'public',
+    // Check npm's legacy metadata against the verified POST, never as integrity evidence.
+    assert.match(shasum, /^[a-f0-9]{40}$/);
+    const staged = {stageId, name, version, tag: approved.channel, registry, access: 'public',
         staged: true, published: false, dryRun: false, provenance: true};
     for (const [key, expected] of Object.entries(staged)) assert.equal(receipt[key], expected);
 
-    // The list documents the stage state. Detail may omit it. Do not accept
-    // a contradicting state or a principal other than the reviewed automation.
-    const row = await listed(token, name, version, stageId);
+    const row = await singleStage(token, name);
     assert.equal(row.status, 'staged');
+    assert.equal(row.id, stageId);
     const downloaded = await read(token, '/' + stageId + '/tarball', archive.length);
     assert(downloaded.equals(archive), 'Staged archive differs');
     const view = await record(token, '/' + stageId);
-    if (Object.hasOwn(view, 'status')) assert.equal(view.status, 'staged');
     const expected = {id: stageId, packageName: name, version, tag: staged.tag, actor,
-        actorType: 'trusted automation', access: 'public', createdAt: row.createdAt};
-    for (const [key, value] of Object.entries(expected)) {
-        assert.equal(row[key], value);
-        assert.equal(view[key], value);
-    }
+        actorType: 'trusted automation', access: 'public', createdAt: row.createdAt, shasum};
+    // Only detail may omit status. Reject unexpected fields on either response.
+    const details = {status: 'staged', ...view};
+    delete details._attachments;
+    assert(isDeepStrictEqual(row, {...expected, status: 'staged'}), 'Unexpected npm stage metadata');
+    assert(isDeepStrictEqual(details, row), 'Stage list and detail disagree');
     const time = Date.parse(row.createdAt);
     assert(start <= time && time <= end && new Date(time).toISOString() === row.createdAt);
-    checkBundle(view, name + '-' + version + '.sigstore', bundleSHA256);
-    return Object.freeze({decision: 'hold', publish: false, approval: false, stageId, revision, runId, sha256, bodySHA256, bundleSHA256});
+    return Object.freeze({stageId, registryBundleSHA256: bundleDigest(view, name + '-' + version + '.sigstore')});
 }

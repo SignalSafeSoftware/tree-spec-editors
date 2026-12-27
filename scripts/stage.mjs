@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { approve, replay, verifyDispatch } from './release.mjs';
 import { successor } from './release-policy.mjs';
 import { verifyPublicTransfer } from './public-transfer.mjs';
-import { verifyStageReadback } from './stage-readback.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { readStageEvidence } from './stage-readback.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -47,18 +48,38 @@ export function stageGuard(plan) {
         consumed = true;
         const {method, url} = request;
         const proof = await verifyPublicTransfer(plan.approved, request, plan.runId);
-        // Trust refresh is asynchronous. Recheck the exact destination and bytes
-        // after verification, including the caller's mutable archive buffer.
         assert(request.method === method && request.url === url, 'Changed stage destination');
-        assert.equal(hash(plan.approved.archive), proof.sha256);
-        assert.equal(hash(request.body), proof.bodySHA256);
+        checkBinding(plan, request, proof);
         return proof;
     };
+}
+
+// Recheck caller-owned objects after asynchronous trust and registry operations.
+function checkBinding(plan, request, proof) {
+    assert.equal(plan.runId, proof.runId);
+    for (const key of ['name', 'version', 'channel', 'revision', 'sha256', 'integrity']) {
+        assert.equal(plan.approved[key], proof[key]);
+    }
+    assert.equal(hash(plan.approved.archive), proof.sha256);
+    assert.equal(hash(request.body), proof.bodySHA256);
 }
 
 // The maintainer independently verifies the original POST again. Never take a
 // CI-supplied provenanceVerified boolean as evidence for approval.
 export async function reviewStage(plan, request, response, review) {
+    const {method, url} = request;
+    const receipt = structuredClone(response);
+    const context = {...review};
     const proof = await stageGuard(plan)(request);
-    return verifyStageReadback(plan.approved, response, proof, review);
+    assert.equal(context.runId, proof.runId, 'Unexpected maintainer review run');
+    const {shasum} = JSON.parse(request.body).versions[proof.version].dist;
+    const {stageId, registryBundleSHA256} = await readStageEvidence(plan.approved, receipt, context, shasum);
+    checkBinding(plan, request, proof);
+    assert(request.method === method && request.url === url, 'Changed stage destination');
+    assert(isDeepStrictEqual(receipt, response) && isDeepStrictEqual(context, review), 'Changed review inputs');
+    if (registryBundleSHA256 !== null) assert.equal(registryBundleSHA256, proof.bundleSHA256, 'Staged signature differs');
+    const {name, version, channel, revision, runId, sha256, integrity, bodySHA256, bundleSHA256} = proof;
+    return Object.freeze({decision: 'hold', publish: false, approval: false, postPublicationRequired: true,
+        stageId, name, version, channel, revision, runId, sha256, integrity, bodySHA256, bundleSHA256,
+        registryBundle: registryBundleSHA256 === null ? 'unavailable' : 'matched'});
 }
