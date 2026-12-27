@@ -102,7 +102,7 @@ export async function verifyStageReadback(approved, receipt, proof, {token, acto
     assert.equal(sha256, digest(archive));
     assert.equal(integrity, 'sha512-' + createHash('sha512').update(archive).digest('base64'));
     assert.match(revision, /^[a-f0-9]{40}$/);
-    assert.match(runId, /^[1-9][0-9]{0,19}$/);
+    assert.match(runId, /^[1-9]\d{0,19}$/);
     const claims = {name, version, channel: approved.channel, revision, runId, sha256, integrity,
         decision: 'hold', provenanceVerified: true, publish: false, staged: false};
     for (const [key, value] of Object.entries(claims)) assert.equal(proof[key], value);

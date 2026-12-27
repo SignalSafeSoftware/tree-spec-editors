@@ -1020,6 +1020,7 @@ YARN_SHARED_INPUTS = (
     "tests/transfer.test.mjs",
     "tests/public-transfer.test.mjs",
     "tests/stage-readback.test.mjs",
+    "tests/stage.test.mjs",
     "tests/transfer-fixture.mjs",
 
     ".yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch",
@@ -1030,7 +1031,7 @@ YARN_SHARED_INPUTS = (
     "scripts/private-signature.mjs",
     "tests/private-signature.test.mjs",
 )
-YARN_SHARED_DIGEST = "25bb830f31a27b240d7b2753ac9209f34dc48c269599ca0b7a33c0ab1f459c8a"
+YARN_SHARED_DIGEST = "5306f97f5e156e2a8fa4d30700e37c0aff1b4b6d7137c8b17a3cfb7822b01709"
 YARN_INPUTS = (
     ".yarnrc.yml", "scripts/release-policy.mjs", "tests/release.test.mjs", "tests/rehearse-release.sh",
     "scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",

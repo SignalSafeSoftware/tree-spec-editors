@@ -67,7 +67,7 @@ function inspect(request) {
 
 function statement(target, runId, invocationId) {
     assert.equal(typeof runId, 'string');
-    assert.match(runId, /^[1-9][0-9]{0,19}$/);
+    assert.match(runId, /^[1-9]\d{0,19}$/);
     const name = 'pkg:npm/%40signalsafe/' + packages.get(target.name).slug + '@' + target.version;
     return {
         _type: 'https://in-toto.io/Statement/v1',

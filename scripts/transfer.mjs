@@ -71,7 +71,9 @@ export function metadata(archive) {
     }
     requireMatch(tar.length === pos + 1024 && !tar.subarray(pos).some(Boolean) && manifest && readme,
         'Incomplete or ambiguous Yarn archive');
-    return {manifest, readme, filesSHA256: digest(JSON.stringify([...seen].toSorted()))};
+    // Paths are ASCII. Preserve byte order across locales for the sealed file list.
+    const files = [...seen].toSorted((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+    return {manifest, readme, filesSHA256: digest(JSON.stringify(files))};
 }
 
 // Input is a separately authenticated candidate and one final serialized staging POST

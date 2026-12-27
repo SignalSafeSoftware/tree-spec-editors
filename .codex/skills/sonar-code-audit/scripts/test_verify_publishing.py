@@ -1427,6 +1427,7 @@ class YarnRehearsalTests(unittest.TestCase):
             "tests/transfer.test.mjs",
             "tests/public-transfer.test.mjs",
             "tests/stage-readback.test.mjs",
+            "tests/stage.test.mjs",
             "tests/transfer-fixture.mjs",
         }.issubset(checker.YARN_SHARED_INPUTS))
         for path in checker.YARN_SHARED_INPUTS:

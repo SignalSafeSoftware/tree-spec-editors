@@ -16,7 +16,7 @@ export function bindRelease(env, main, event, pr, receiptBytes) {
     assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
     assert.equal(pr.head.repo.id, successor.id);
     assert.equal(pr.base.repo.id, successor.id);
-    for (const id of [env.GITHUB_RUN_ID, env.RECEIPT_ID, env.CANDIDATE_ID]) assert.match(id, /^[1-9][0-9]{0,19}$/);
+    for (const id of [env.GITHUB_RUN_ID, env.RECEIPT_ID, env.CANDIDATE_ID]) assert.match(id, /^[1-9]\d{0,19}$/);
     assert.notEqual(env.RECEIPT_ID, env.CANDIDATE_ID);
     assert.equal(hash(receiptBytes), env.RECEIPT_SHA);
     const receipt = JSON.parse(receiptBytes);
