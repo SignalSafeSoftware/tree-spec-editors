@@ -1419,6 +1419,16 @@ class YarnRehearsalTests(unittest.TestCase):
                         check(self.root, repository)
 
     def test_shared_sources_reject_drift_even_with_a_matching_local_profile(self):
+        self.assertTrue({
+            "scripts/transfer.mjs",
+            "scripts/public-transfer.mjs",
+            "scripts/stage.mjs",
+            "scripts/stage-readback.mjs",
+            "tests/transfer.test.mjs",
+            "tests/public-transfer.test.mjs",
+            "tests/stage-readback.test.mjs",
+            "tests/transfer-fixture.mjs",
+        }.issubset(checker.YARN_SHARED_INPUTS))
         for path in checker.YARN_SHARED_INPUTS:
             with self.subTest(path=path):
                 source = self.root / path
@@ -1442,8 +1452,8 @@ class YarnRehearsalTests(unittest.TestCase):
             if name == "platform":
                 inputs.extend([
                     "scripts/private-profile.mjs", "scripts/private-release.mjs",
-                    "scripts/private-decision.mjs", "scripts/private-target.mjs", "scripts/transfer.mjs",
-                    "tests/private-release.test.mjs", "tests/transfer-fixture.mjs", "tests/transfer.test.mjs",
+                    "scripts/private-decision.mjs", "scripts/private-target.mjs",
+                    "tests/private-release.test.mjs",
                 ])
             if name in ("simulator", "tree-spec-editors"):
                 inputs.append("tests/rehearse.test.mjs")

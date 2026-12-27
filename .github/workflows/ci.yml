@@ -301,7 +301,7 @@ jobs:
           yarn lint scripts tests
           yarn dedupe --check
           yarn npm audit --all --recursive
-          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/release-policy.mjs --test-coverage-include=scripts/check-paths.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/check-paths.test.mjs tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/transfer.mjs --test-coverage-include=scripts/public-transfer.mjs --test-coverage-include=scripts/stage-readback.mjs --test-coverage-include=scripts/stage.mjs --test-coverage-include=scripts/release-policy.mjs --test-coverage-include=scripts/check-paths.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/check-paths.test.mjs tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/transfer.test.mjs tests/public-transfer.test.mjs tests/stage-readback.test.mjs tests/stage.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
           npm run audit:dependencies
       - name: Verify the selected archives together with both React peers
         env:
@@ -577,21 +577,17 @@ jobs:
           ' "$RUNNER_TEMP/pr.json" > /dev/null
           main=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
           unset GH_TOKEN
-          node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            import { approve } from "./scripts/release.mjs";
-            const read = file => JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/" + file));
-            const tag = approve(process.env, process.argv[1], read("pr.json"), read("evidence/rehearsal.json"));
-            console.log("tag=" + tag);
-          ' "$main" >> "$GITHUB_OUTPUT"
-      - name: Rehearse only the approved label with Yarn 4
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+      - name: Verify the approved Yarn 4 stage plan without signing or uploading
         env:
-          DIST_TAG: ${{ steps.approval.outputs.tag }}
+          MAIN_SHA: ${{ steps.approval.outputs.main }}
+          RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
+          RECEIPT_SHA: ${{ needs.consumers.outputs.receipt_sha }}
+          CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
         run: |
           node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            import { replay } from "./scripts/release.mjs";
-            const directory = process.env.RUNNER_TEMP + "/evidence";
-            replay(process.env.RUNNER_TEMP + "/candidate", JSON.parse(readFileSync(directory + "/rehearsal.json")), process.env);
+            import { stagePlan } from "./scripts/stage.mjs";
+            const plan = stagePlan(process.env, process.env.MAIN_SHA);
+            console.log("Verified " + plan.approved.channel + " candidate " + plan.approved.sha256);
           '
-          echo "Approved dry run for $RELEASE_CANDIDATE under $DIST_TAG. Publishing remains paused." >> "$GITHUB_STEP_SUMMARY"
+          echo "Approved dry run for $RELEASE_CANDIDATE. Publishing remains paused." >> "$GITHUB_STEP_SUMMARY"

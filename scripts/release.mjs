@@ -301,5 +301,10 @@ export function replay(directory, receipt, env) {
     assertRehearsalReceipt(receipt);
     const pkg = selected(receipt, env.RELEASE_CANDIDATE);
     assert.deepEqual(readdirSync(directory), [archiveName(pkg)], 'Unexpected candidate contents');
-    preview(directory, pkg, env.DIST_TAG);
+    const archive = preview(directory, pkg, env.DIST_TAG);
+    return Object.freeze({
+        name: pkg.name, version: pkg.version, revision: receipt.revision,
+        channel: env.DIST_TAG, archive, integrity: integrity(archive),
+        sha256: createHash('sha256').update(archive).digest('hex'),
+    });
 }

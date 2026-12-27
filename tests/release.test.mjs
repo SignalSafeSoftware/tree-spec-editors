@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { approve, channel, diagnostics, packageFiles, packForConsumer, prepare, replay, verifyDispatch } from '../scripts/release.mjs';
+import { verifyStageFixture } from './transfer-fixture.mjs';
 import { successor } from '../scripts/release-policy.mjs';
 
 const repo = {full_name: 'owner/example'};
@@ -182,7 +183,9 @@ test('Yarn rehearses only consumer-tested bytes and stages only an explicit requ
         env.RELEASE_APPROVAL = env.DIST_TAG === 'latest' ? 'production' : 'prerelease';
         prepare(root, receipt, env);
         assert.deepEqual(readFileSync(join(dest, file)), readFileSync(archive));
-        replay(dest, receipt, env);
+        const replayed = replay(dest, receipt, env);
+        assert.equal(replayed.sha256, seal.sha256);
+        verifyStageFixture(root, env, receipt, replayed, file);
         assert.throws(() => replay(dest, {...receipt, packages: [{...seal, filename: 'other.tgz'}]}, env));
         assert.throws(() => replay(dest, {...receipt, publish: true}, env));
         assert.throws(() => replay(dest, {...receipt, staged: true}, env), /Unexpected rehearsal receipt/);
