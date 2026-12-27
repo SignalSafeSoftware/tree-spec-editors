@@ -102,7 +102,10 @@ function buildInputs({ revision, tree, workflow }, dispatch) {
     assert.equal(git('rev-parse', '--verify', revision + '^{tree}').toString().trim(), tree);
     const paths = [workflow, '.github/actions/setup-packages/action.yml', 'sonar-coverage.json',
         'yarn.lock', 'package.json', ...Object.values(workspaces).map(path => path + '/package.json')];
-    if (dispatch) paths.push('scripts/check-paths.mjs', 'scripts/release.mjs', 'scripts/release-policy.mjs', 'docs/release-baseline.json');
+    if (dispatch) paths.push('scripts/audit-dependencies.mjs',
+        '.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch',
+        'packages/editor/react/showcase/package-lock.json',
+        'scripts/check-paths.mjs', 'scripts/release.mjs', 'scripts/release-policy.mjs', 'docs/release-baseline.json');
     const inputs = Object.fromEntries(paths.map(path => [path, git('cat-file', 'blob', revision + ':' + path)]));
     const root = JSON.parse(inputs['package.json']);
     exactNames(root.workspaces, Object.values(workspaces));

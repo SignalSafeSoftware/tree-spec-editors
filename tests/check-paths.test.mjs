@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { checkBuildPaths, checkNpmMatcher, matcherOverride, matcherPin } from '../scripts/check-paths.mjs';
+import { checkBuildPaths, checkInstalledMatcher, checkNpmMatcher, matcherOverride, matcherPin } from '../scripts/check-paths.mjs';
 
 test('scan ignored build outputs and links independently of glob filters', t => {
     const root = mkdtempSync(join(tmpdir(), 'build-paths-'));
@@ -38,9 +39,29 @@ test('isolated npm installs require exactly one reviewed matcher', () => {
     const locked = { [path]: matcherPin };
     checkNpmMatcher(locked);
     assert.throws(() => checkNpmMatcher({}));
+    assert.throws(() => checkNpmMatcher({ [path]: { ...matcherPin, name: 'other' } }));
+    assert.throws(() => checkNpmMatcher({ [path]: { ...matcherPin, link: true } }));
     assert.throws(() => checkNpmMatcher({ ...locked, 'node_modules/alias': { name: 'picomatch' } }));
     assert.throws(() => checkNpmMatcher({ ...locked, ['node_modules/other/' + path]: matcherPin }));
     for (const key of Object.keys(matcherPin)) {
         assert.throws(() => checkNpmMatcher({ [path]: { ...matcherPin, [key]: 'changed' } }), /Unreviewed/);
     }
+});
+
+test('reject missing, redirected or changed matcher files even in a nested installation', t => {
+    const root = mkdtempSync(join(tmpdir(), 'matcher-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const dir = join(root, 'node_modules/tool/node_modules/picomatch');
+    assert.throws(() => checkInstalledMatcher(dir));
+    const [workspace] = createRequire(import.meta.url)('../package.json').workspaces;
+    const fromWorkspace = createRequire(join(import.meta.dirname, '..', workspace, 'package.json'));
+    cpSync(dirname(fromWorkspace.resolve('picomatch/package.json')), dir, { recursive: true });
+    checkBuildPaths(root);
+    const parser = join(dir, 'lib/parse.js');
+    writeFileSync(parser, 'changed');
+    assert.throws(() => checkInstalledMatcher(dir), /Unreviewed/);
+    assert.throws(() => checkBuildPaths(root), /Unreviewed/);
+    rmSync(parser);
+    symlinkSync('scan.js', parser);
+    assert.throws(() => checkBuildPaths(root), /Redirected/);
 });

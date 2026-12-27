@@ -1,8 +1,9 @@
 // CVE-2026-138148: glob exclusions can miss line terminators. Walk generated
 // and ignored files directly, without globs or following links outside the tree.
 import assert from 'node:assert/strict';
-import { readdirSync, readlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Temporary npm consumers without a workspace install pin the upstream
@@ -19,8 +20,34 @@ export function checkNpmMatcher(packages, expected = matcherPin) {
         path => path.endsWith('node_modules/picomatch') || packages[path].name === 'picomatch',
     );
     assert.deepEqual(copies, ['node_modules/picomatch']);
-    const { version, resolved, integrity } = packages[copies[0]];
+    const { name = 'picomatch', link, version, resolved, integrity } = packages[copies[0]];
+    assert.equal(name, 'picomatch');
+    assert.ok(!link, 'Linked matcher is not a verified archive');
     assert.deepEqual({ version, resolved, integrity }, expected, 'Unreviewed picomatch archive');
+}
+
+// Match every executable file, including both public entry points, before
+// loading either the Yarn backport or the separately pinned npm consumer copy.
+export function checkInstalledMatcher(directory, allowUpstream = false) {
+    const base = join(realpathSync(dirname(directory)), 'picomatch');
+    const read = file => {
+        const path = join(directory, file);
+        assert.equal(realpathSync(path), join(base, file), 'Redirected picomatch file');
+        assert.ok(lstatSync(path).isFile(), 'Expected a regular picomatch file');
+        return readFileSync(path);
+    };
+    const { name, version, main, exports } = JSON.parse(read('package.json'));
+    assert.deepEqual([name, version, main, exports], ['picomatch', matcherPin.version, 'index.js', undefined]);
+    const hash = createHash('sha256');
+    for (const file of ['index.js', 'posix.js', 'lib/constants.js', 'lib/parse.js', 'lib/picomatch.js', 'lib/scan.js', 'lib/utils.js']) {
+        hash.update(createHash('sha256').update(read(file)).digest());
+    }
+    const digest = hash.digest('hex');
+    assert.ok(
+        digest === 'af2f04efc9e28aa0a64235bffb6d2dec7adb8c69491ab39962398e68f11bd0a3' ||
+            (allowUpstream && digest === 'e3311cfaa172f83e4804d23e855cbe834d353de356fa62be6e68d17db9cccbfc'),
+        'Unreviewed installed picomatch code',
+    );
 }
 
 function checkName(value) {
@@ -34,6 +61,9 @@ export function checkBuildPaths(root) {
         for (const entry of readdirSync(current, { withFileTypes: true })) {
             checkName(entry.name);
             if (current === root && entry.name === '.git') continue;
+            if (entry.name === 'picomatch' && basename(current) === 'node_modules') {
+                checkInstalledMatcher(join(current, entry.name), true);
+            }
             if (entry.isDirectory()) pending.push(join(current, entry.name));
             if (entry.isSymbolicLink()) checkName(readlinkSync(join(current, entry.name)));
         }

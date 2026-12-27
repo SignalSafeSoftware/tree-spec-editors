@@ -82,6 +82,9 @@ export function dispatchFixture(t, jobs, wire, version = '97.0.0', slot = 'tree-
     git('init', '--quiet', '--object-format=sha1');
     const files = ['.github/workflows/ci.yml', '.github/actions/setup-packages/action.yml', 'sonar-coverage.json',
         'yarn.lock', 'package.json', ...Object.values(paths).map(path => path + '/package.json'),
+        'scripts/audit-dependencies.mjs',
+        '.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch',
+        'packages/editor/react/showcase/package-lock.json',
         'scripts/check-paths.mjs', 'scripts/release.mjs', 'scripts/release-policy.mjs', 'docs/release-baseline.json'];
     for (const file of files) {
         mkdirSync(dirname(file), { recursive: true });

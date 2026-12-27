@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, posix } from 'node:path';
 import process from 'node:process';
 import { createRequire } from 'node:module';
-import { checkNpmMatcher } from './check-paths.mjs';
+import { checkInstalledMatcher, checkNpmMatcher } from './check-paths.mjs';
 import { packages as libraries } from './workspaces.mjs';
 const require = createRequire(import.meta.url);
 const { parse } = require('yaml');
@@ -16,11 +16,39 @@ const workspaces = new Set([
     ...Array.from(libraries.values(), ({ pkg, dir }) => `${pkg.name}@workspace:${dir}`),
 ]);
 
+// CVE-2026-138148, micromatch/picomatch#202. The raw archive is only
+// the patch input. Keep its identity in the audit, never as a direct install.
+const registry = 'picomatch@npm:4.0.7';
+const patch = '.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch';
+const target = 'patch:picomatch@npm%3A4.0.7#~/' + patch;
+const descriptor = 'picomatch@' + target;
+const patchedLocator = descriptor + '::version=4.0.7&hash=45036e';
+
+function checkMatcherLock(entries, resolutions) {
+    const pins = Object.entries(resolutions).filter(([key, value]) => key.includes('picomatch') || value.includes('picomatch'));
+    assert.deepEqual(Object.fromEntries(pins), { 'picomatch@npm:^4.0.4': target, 'picomatch@npm:^4.0.7': target });
+    const selectors = Object.keys(entries).filter(key => key.includes('picomatch@') || entries[key].resolution?.startsWith('picomatch@'));
+    assert.deepEqual(selectors.sort(), [registry, descriptor], 'Expected only the reviewed picomatch source and backport');
+    assert.equal(entries[registry].resolution, registry);
+    assert.equal(entries[registry].checksum, '10c0/beb6ae02c43ae44e84883b90830196d9046b1726ead292adcf7f57945e0bb0d992d68563d87e03b484b6f3c9a5c6defda7523477f047d7f0e663f126cc01787f');
+    assert.equal(entries[descriptor].resolution, patchedLocator);
+    assert.equal(entries[descriptor].checksum, '10c0/891faa6ed74bd5ec07d8bd267f3d9b389f76127111c55ee908ee04e50a129bb50a5e8f123f5fa515e228e0f74e7c7cb86752c99fddd961a6eb377585a9740cd5');
+    const bytes = readFileSync(new URL('../' + patch, import.meta.url));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), 'f10928d999fcb91a16f3151aaee3e1afad14278371c3db2e6a071a666368aa49');
+    for (const { dependencies } of Object.values(entries)) {
+        for (const [name, range] of Object.entries(dependencies ?? {})) {
+            assert.ok(!range.includes('picomatch@'), 'Unexpected picomatch alias');
+            if (name === 'picomatch') assert.equal(resolutions['picomatch@' + range], target, 'Unpatched picomatch range');
+        }
+    }
+}
+
 // Audit every unique locked registry version, including optional packages for other
 // platforms. A physical installation omits those packages and is insufficient.
-export function createAuditLock(source) {
+export function createAuditLock(source, resolutions = require('../package.json').resolutions) {
     const parsed = parse(source);
     assert.ok(parsed?.__metadata?.version >= 8, 'Expected a modern Yarn lockfile');
+    checkMatcherLock(parsed, resolutions);
     const dependencies = {};
     const packages = {};
     const versions = new Set();
@@ -28,7 +56,7 @@ export function createAuditLock(source) {
         if (selector === '__metadata') continue;
         if (workspaces.has(entry.resolution)) continue;
         // Yarn's built-in compatibility patches also have a registry entry.
-        let locator = entry.resolution;
+        const locator = entry.resolution === patchedLocator ? registry : entry.resolution;
         if (/^(?:typescript|fsevents)@patch:/.test(locator)) {
             const original = decodeURIComponent(locator.split('@patch:')[1].split('#')[0]);
             assert.ok(
@@ -36,16 +64,6 @@ export function createAuditLock(source) {
                     Object.values(parsed).some((item) => item.resolution === original),
             );
             continue;
-        }
-        // CVE-2026-138148, micromatch/picomatch#202. Keep auditing the original
-        // registry identity and reject any change to this temporary backport.
-        if (locator.startsWith('picomatch@patch:')) {
-            const patch = '.yarn/patches/picomatch-npm-4.0.7-2906b103fe.patch';
-            assert.equal(locator, `picomatch@patch:picomatch@npm%3A4.0.7#~/${patch}::version=4.0.7&hash=45036e`);
-            assert.equal(entry.checksum, '10c0/891faa6ed74bd5ec07d8bd267f3d9b389f76127111c55ee908ee04e50a129bb50a5e8f123f5fa515e228e0f74e7c7cb86752c99fddd961a6eb377585a9740cd5');
-            const bytes = readFileSync(new URL('../' + patch, import.meta.url));
-            assert.equal(createHash('sha256').update(bytes).digest('hex'), 'f10928d999fcb91a16f3151aaee3e1afad14278371c3db2e6a071a666368aa49');
-            locator = 'picomatch@npm:4.0.7';
         }
         const [name, version] = locator.split('@npm:');
         assert.match(name, /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i);
@@ -103,6 +121,7 @@ export function auditDependencies(npmCli = process.env.npm_execpath) {
     const inventory = createAuditLock(
         readFileSync(new URL('../yarn.lock', import.meta.url), 'utf8'),
     );
+    checkInstalledMatcher('node_modules/picomatch');
     const directory = mkdtempSync(join(tmpdir(), 'complete-yarn-lock-audit-'));
     try {
         writeFileSync(join(directory, 'package.json'), JSON.stringify(inventory.manifest));

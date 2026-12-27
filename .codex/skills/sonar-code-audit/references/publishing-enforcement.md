@@ -215,6 +215,16 @@ release claims. Keep the published dependency identity in audits, verify
 backports in every installation and keep unresolved Sonar findings visible.
 Merge exceptions never authorize a release.
 
+For CVE-2026-138148 only, a Safe development-only picomatch 4.0.7 record
+requires independent verification of every installed path, the reviewed
+backport, consumer archives, guard tests and the complete main analysis.
+Bind the exact risk, project, analysis, revision, verified input hashes and
+expiry in the authenticated policy as described in Platform's
+`docs/private-provenance.md`. Review again on any change, on an upstream fix,
+or by 2027-01-02 00:00 UTC, whichever comes first. Reopen when proof lapses.
+A Safe entry alone cannot qualify an artifact. Preserve withdrawal checks,
+all audit identities and the publication hold.
+
 ### Private npm cutover requirements
 
 This exception to the standalone npm process covers only the five private
