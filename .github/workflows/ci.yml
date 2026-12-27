@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Require the owning repository and a permitted event
         if: >-
-          !(github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.repository_id == '1503420474' &&
+          !(github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.repository_id == '1513343446' &&
           github.repository_owner_id == '274973613' && !github.event.repository.fork && !github.event.repository.archived &&
           ((github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'develop')) ||
            (github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
@@ -380,7 +380,7 @@ jobs:
     name: Protected main analysis and inventory
     needs: consumers
     if: >-
-      github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.repository_id == '1503420474' &&
+      github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.repository_id == '1513343446' &&
       github.repository_owner_id == '274973613' && !github.event.repository.fork && !github.event.repository.archived &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.default_branch == 'main'
@@ -517,7 +517,7 @@ jobs:
           TRUSTED: ${{ github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.archived == false && github.event.repository.private && !github.event.repository.fork && github.ref == 'refs/heads/main' && github.ref_protected }}
         run: |
           test "$TRUSTED" = true
-          test "$GITHUB_REPOSITORY_ID" = 1503420474
+          test "$GITHUB_REPOSITORY_ID" = 1513343446
           test "$GITHUB_REPOSITORY_OWNER_ID" = 274973613
           test "$GITHUB_ACTOR_ID" = 13615806
           test "$GITHUB_RUN_ATTEMPT" = 1

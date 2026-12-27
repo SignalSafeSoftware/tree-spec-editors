@@ -1,6 +1,8 @@
 # TreeSpec Editors
 
-This repository groups related packages for coordinated changes and verification. Each package keeps its public npm identity, license and independent version. TreeSpec and TreeSpec Assessment remain independent. The original repositories still own releases and Pages.
+This repository groups related packages for coordinated changes and verification. Each package keeps its public npm identity, license and independent version. TreeSpec and TreeSpec Assessment remain independent. The original repositories retain authority over releases and Pages.
+
+Publishing remains paused. This successor preserves the import history with sanitized commit IDs. Original signatures apply only to the private originals, which must remain private.
 
 | Package | Imported version | Imported toolchain | Reviewed snapshot |
 | --- | --- | --- | --- |
@@ -39,7 +41,7 @@ Run library scripts with `yarn workspace @signalsafe/tree-spec-editor-core typec
 
 The [verification workflow](.github/workflows/ci.yml) builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Protected main pushes and manual main runs require a provisioned SonarCloud project, the PACKAGES_SONAR_TOKEN scan secret and a project-specific SONAR_READ_TOKEN with Browse permission. Keep the `sonar-verification` environment restricted to protected main.
 
-Pull requests and develop pushes run without a credentialed environment. Only protected main can transfer the reviewed coverage reports to a fresh analysis runner. A future public successor requires a reviewed repository ID and a separate main-only `public-sonar-verification` environment with project-scoped credentials. Keep inventory artifacts private.
+Pull requests and develop pushes run without a credentialed environment. Only protected main can transfer the reviewed coverage reports to a fresh analysis runner. Bind verification to the reviewed successor repository ID. Use `sonar-verification` during private preparation and `public-sonar-verification` after public transition. Restrict each environment to protected main. Use distinct project-scoped scanner and reader credentials and rotate both before expiry. Keep detailed inventory artifacts private.
 
 ## Rehearse releases
 
@@ -47,11 +49,11 @@ Use the [registry baseline](docs/release-baseline.md) for version decisions and 
 
 Run `node scripts/plan.mjs release SLUG` to inspect one package or omit the slug for dependency order. In **Package verification**, dispatch protected main with an optional unscoped package slug. A selected package gets an independent receipt and must accept the published versions of any omitted prerequisites. Leave the input blank to rehearse the full family in order. The input never reduces tests, audits or Sonar coverage.
 
-Download `rehearsal-<run>-<attempt>` and the corresponding `candidate-<slug>-<sha>` artifacts within seven days. Match the artifact ID and digest in the producer job summary. The private rehearsal checks the producer run ID and attempt, revision, manifest inside the hashed archive and npm’s latest integrity against the reviewed baseline. Rerun the full workflow when retrying across attempts. The receipt records the proposed package tag, sibling resolutions, npm occupancy, previous release, SHA-256 and SHA-512 integrity. **Occupied** versions need a new version even if rebuilt bytes differ. **Unpublished** means only that the version was absent when queried. Receipts always say `publish: false` and can exist for failed runs.
+Download `rehearsal-<run>-<attempt>` and the corresponding `candidate-<slug>-<sha>` artifacts within seven days. Match the artifact ID and digest in the producer job summary. The rehearsal checks the producer run ID and attempt, revision, manifest inside the hashed archive and npm’s latest integrity against the reviewed baseline. Rerun the full workflow when retrying across attempts. The receipt records the proposed package tag, sibling resolutions, npm occupancy, previous release, SHA-256 and SHA-512 integrity. **Occupied** versions need a new version even if rebuilt bytes differ. **Unpublished** means only that the version was absent when queried. Receipts always say `publish: false` and can exist for failed runs.
 
 ### Cutover gates
 
-**Keep the public publishers active.** Keep this repository private. Before
+**Keep the public publishers active.** Keep the original workspace private. Before
 handoff, review disclosure and align each package’s repository URL and workspace
 directory with the approved source. Verify its archive and OIDC binding together.
 
@@ -64,6 +66,8 @@ directory with the approved source. Verify its archive and OIDC binding together
 Before handoff, abandon the rehearsal and keep using the original repository. After a partial handoff, stop dependent releases and preserve the run, tags, receipts and registry evidence. If authority changed, restore the previous reviewed binding under separate approval, verify the complete live inventory again and ensure only one writer remains. Restore consumers to their last verified manifests and locks, then repeat immutable installation, audits and host checks. For a published defect, issue a corrected fresh version. Never reuse a version, move a release tag or delete a published archive. Roll back sites separately using the Pages handoff.
 
 ## Label-controlled Yarn 4 releases (paused)
+
+The label procedure below is for private dry runs only. On the public successor, leave release approval at `none` and the release candidate blank. Public verification cannot authorize a release.
 
 The [private npm policy](.codex/skills/sonar-code-audit/references/publishing-enforcement.md#private-npm-cutover-requirements)
 requires signed private build evidence, stage-only OIDC and individual npm

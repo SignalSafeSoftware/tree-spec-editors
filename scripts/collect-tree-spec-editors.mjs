@@ -6,10 +6,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const repository = 'SignalSafeSoftware/tree-spec-editors';
-const repositoryID = '1503420474';
+const repositoryID = '1513343446';
 const ownerID = '274973613';
 const workflow = '.github/workflows/ci.yml';
-const workflowID = '460518358';
+const workflowID = '469915063';
 const packages = [
     'tree-spec-editor-react',
     'tree-spec-editor-core',
