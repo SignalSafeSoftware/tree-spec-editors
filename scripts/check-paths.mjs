@@ -54,18 +54,22 @@ function checkName(value) {
     if (/[\r\n\u2028\u2029]/u.test(value)) throw new Error('Line terminator in build path');
 }
 
+function checkBuildEntry(directory, entry) {
+    checkName(entry.name);
+    if (entry.name === 'picomatch' && basename(directory) === 'node_modules') {
+        checkInstalledMatcher(join(directory, entry.name), true);
+    }
+    if (entry.isSymbolicLink()) checkName(readlinkSync(join(directory, entry.name)));
+}
+
 export function checkBuildPaths(root) {
     const pending = [root];
     while (pending.length) {
         const current = pending.pop();
         for (const entry of readdirSync(current, { withFileTypes: true })) {
-            checkName(entry.name);
             if (current === root && entry.name === '.git') continue;
-            if (entry.name === 'picomatch' && basename(current) === 'node_modules') {
-                checkInstalledMatcher(join(current, entry.name), true);
-            }
+            checkBuildEntry(current, entry);
             if (entry.isDirectory()) pending.push(join(current, entry.name));
-            if (entry.isSymbolicLink()) checkName(readlinkSync(join(current, entry.name)));
         }
     }
 }

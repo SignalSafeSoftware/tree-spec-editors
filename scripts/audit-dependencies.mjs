@@ -28,7 +28,7 @@ function checkMatcherLock(entries, resolutions) {
     const pins = Object.entries(resolutions).filter(([key, value]) => key.includes('picomatch') || value.includes('picomatch'));
     assert.deepEqual(Object.fromEntries(pins), { 'picomatch@npm:^4.0.4': target, 'picomatch@npm:^4.0.7': target });
     const selectors = Object.keys(entries).filter(key => key.includes('picomatch@') || entries[key].resolution?.startsWith('picomatch@'));
-    assert.deepEqual(selectors.sort(), [registry, descriptor], 'Expected only the reviewed picomatch source and backport');
+    assert.deepEqual(new Set(selectors), new Set([registry, descriptor]), 'Expected only the reviewed picomatch source and backport');
     assert.equal(entries[registry].resolution, registry);
     assert.equal(entries[registry].checksum, '10c0/beb6ae02c43ae44e84883b90830196d9046b1726ead292adcf7f57945e0bb0d992d68563d87e03b484b6f3c9a5c6defda7523477f047d7f0e663f126cc01787f');
     assert.equal(entries[descriptor].resolution, patchedLocator);

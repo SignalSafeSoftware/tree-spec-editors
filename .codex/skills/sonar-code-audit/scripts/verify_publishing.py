@@ -1021,7 +1021,7 @@ YARN_SHARED_INPUTS = (
     "scripts/private-signature.mjs",
     "tests/private-signature.test.mjs",
 )
-YARN_SHARED_DIGEST = "401caabeeeb393b7426739d2e755a2bd9d56ee25d65f6fba4835823361fc4d22"
+YARN_SHARED_DIGEST = "353bec678b9c3f9c0fb8965b0bfc7183262d98f8644fe87f884c12f6de7ddaa5"
 YARN_INPUTS = (
     ".yarnrc.yml", "scripts/release-policy.mjs", "tests/release.test.mjs", "tests/rehearse-release.sh",
     "scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",
@@ -1061,7 +1061,7 @@ def planned_inputs(name: str) -> tuple[str, ...]:
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "23a913cf735c1288dc60b177ff3c193ba1c1f3138a2ac8e9e22569fbb4982903",
+        "76fc017177098577494b5c6d128ff33982f7e8363f9d1b7249e3c8e0480a725a",
         PAIRED_INPUTS + evidence_inputs("platform", "platform-fixture") + (
             "scripts/private-profile.mjs", "scripts/private-release.mjs",
             "scripts/private-decision.mjs", "scripts/private-target.mjs", "scripts/transfer.mjs",
@@ -1069,7 +1069,7 @@ YARN_REHEARSALS = {
         ),
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "f13409dad28bb62de1d5401952dbe29c29029baa8c5aac3efee8a4867635ec8d",
+        "b94d19780ec53d48aa992081dfe717cd6d2b3399506081d7bb47f5794ec3eac2",
         PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
             "scripts/prepare-page.mjs",
             "tests/prepare-page.test.mjs",
@@ -1078,7 +1078,7 @@ YARN_REHEARSALS = {
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "1ba2c3782539dad4bf530ba4b783a149a1e7a0507f662400eff12d5acb7ccab3",
+        "4c1184bbb7931f288cbcf8bf2921d4bfeea7709703d4086f6e9583506d401e3f",
         EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
@@ -1090,7 +1090,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "522e77063d1d76dc75f5d7941549daa09eb1c418b273052e6e3ac94e87eef4e3",
+        "85de89cd810a25c15c0ca95da7f0fc64b9ccff9bfb26251e026635e732dda5a0",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1100,7 +1100,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "36778715e8f5da2af2c4ab9334d4433caa0864a367c33ac59e6c86046d3b3188",
+        "f745111dc2f5a75196cbcc86f1542e5dc2488a832da5b46dd184e9d1afbbf0e3",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),
