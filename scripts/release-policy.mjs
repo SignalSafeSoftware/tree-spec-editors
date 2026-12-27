@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+export const successor = {name: 'SignalSafeSoftware/tree-spec-editors', id: 1513343446, selector: ''};
 export const repo = '.';
 
 export function archiveSeal(pkg, file) {

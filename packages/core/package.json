@@ -6,7 +6,8 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/SignalSafeSoftware/tree-spec-editor-core.git"
+        "url": "git+https://github.com/SignalSafeSoftware/tree-spec-editors.git",
+        "directory": "packages/core"
     },
     "bugs": {
         "url": "https://github.com/SignalSafeSoftware/tree-spec-editor-core/issues"
