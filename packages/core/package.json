@@ -68,7 +68,7 @@
         "@types/dagre": "^0.7.52",
         "@vitest/coverage-v8": "^5.0.5",
         "oxlint": "1.98.0",
-        "typescript": "^7.0.2",
+        "typescript": "^7.1.2",
         "vite": "^8.3.4",
         "vitest": "^5.0.5"
     }
