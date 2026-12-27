@@ -103,7 +103,8 @@ async function registryEvidence(target) {
     assert.equal(dist.attestations.provenance.predicateType, buildType);
     assert((await read(tarball, archive.length)).equals(archive), 'Published bytes differ');
     const {attestations} = parse(await read(url, 4 * 1024 * 1024));
-    assert.deepEqual(attestations.map(a => a.predicateType).sort(), [publishType, buildType].sort());
+    assert.equal(attestations.length, 2);
+    assert.deepEqual(new Set(attestations.map(a => a.predicateType)), new Set([publishType, buildType]));
     const load = toolchain();
     const cachePath = mkdtempSync(join(tmpdir(), 'npm-release-'));
     try {

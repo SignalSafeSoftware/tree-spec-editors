@@ -1033,7 +1033,7 @@ YARN_SHARED_INPUTS = (
     "scripts/private-signature.mjs",
     "tests/private-signature.test.mjs",
 )
-YARN_SHARED_DIGEST = "ede1d50f884ed2caf3e5a86ad6cea0aac7ebbf793c402dbaa7498660e3466297"
+YARN_SHARED_DIGEST = "c39659d1cef3c2669207f744a8c82f29a1d3437e64a4cde08b0d47a1129f43e1"
 YARN_INPUTS = (
     ".yarnrc.yml", "scripts/release-policy.mjs", "tests/release.test.mjs", "tests/rehearse-release.sh",
     "scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",

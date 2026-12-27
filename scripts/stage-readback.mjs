@@ -46,7 +46,7 @@ async function record(token, suffix) {
 async function singleStage(token, name) {
     const query = new URLSearchParams({package: name, page: 0, perPage: 100});
     const page = await record(token, '?' + query);
-    assert.deepEqual(Object.keys(page).sort(), ['items', 'page', 'perPage', 'total']);
+    assert.deepEqual(new Set(Object.keys(page)), new Set(['items', 'page', 'perPage', 'total']));
     assert.equal(page.page, 0);
     assert.equal(page.total, 1, 'Expected exactly one pending package stage');
     assert.equal(page.perPage, 100);
@@ -63,7 +63,7 @@ function bundleDigest(view, key) {
     assert(files && Object.getPrototypeOf(files) === Object.prototype, 'Malformed stage attachments');
     assert.deepEqual(Object.keys(files), [key], 'Unexpected stage attachments');
     const bundle = files[key];
-    assert.deepEqual(Object.keys(bundle).sort(), ['content_type', 'data', 'length']);
+    assert.deepEqual(new Set(Object.keys(bundle)), new Set(['content_type', 'data', 'length']));
     assert.equal(bundle.content_type, 'application/vnd.dev.sigstore.bundle.v0.3+json');
     assert.equal(typeof bundle.data, 'string');
     assert.equal(bundle.length, bundle.data.length);

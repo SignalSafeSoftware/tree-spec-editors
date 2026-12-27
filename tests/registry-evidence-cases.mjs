@@ -70,6 +70,7 @@ export async function exercisePublication(t, plan, request, review, load) {
         s => {s.pack['dist-tags'][channel] = 'other';}, s => {s.bytes[0] ^= 1;},
         s => {s.bytes = Buffer.alloc(archive.length + 1);}, s => {s.keys.pop();},
         s => {s.keys[0].publicKey.validFor.end = '2025-01-02';},
+        s => {s.attestations[0] = s.attestations[1];},
         s => {s.attestations.pop();}, s => {s.attestations.push(s.attestations[0]);},
         s => {s.attestations[1].bundle.dsseEnvelope.payload = 'e30=';},
         s => {s.attestations[0].bundle.dsseEnvelope.payload = 'e30=';},
