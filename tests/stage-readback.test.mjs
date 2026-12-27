@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { verifyStageReadback } from '../scripts/stage-readback.mjs';
+import { readStageEvidence } from '../scripts/stage-readback.mjs';
 
 const registry = 'https://registry.npmjs.org';
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -10,28 +10,26 @@ const name = '@signalsafe/example';
 const version = '1.0.0-beta.1';
 const stageId = '12345678-1234-4000-abcd-123456789012';
 const key = name + '-' + version + '.sigstore';
-const bundle = 'reviewed signature';
+const bundle = 'reviewed signature\n— log signature';
 const staged = registry + '/-/stage';
 const token = 'local-test-fixture';
 const revision = 'a'.repeat(40);
 const runId = '784';
+const shasum = 'b'.repeat(40);
 
 function fixture() {
     const approved = {name, version, revision, channel: 'beta', archive, sha256: sha(archive),
         integrity: 'sha512-' + createHash('sha512').update(archive).digest('base64')};
-    const proof = {name, version, channel: 'beta', runId, revision, decision: 'hold', staged: false, publish: false,
-        sha256: approved.sha256, integrity: approved.integrity, provenanceVerified: true,
-        bodySHA256: sha('wire'), bundleSHA256: sha(bundle)};
     const receipt = {stageId, name, version, tag: 'beta', registry, access: 'public',
         staged: true, published: false, dryRun: false, provenance: true};
     const end = Date.now();
-    const review = {token, runId, actor: 'reviewed actor', start: end - 1000, end};
+    const review = {token, runId, actor: 'GitHub Actions', stageId, start: end - 1000, end};
     const row = {id: stageId, packageName: name, version, tag: 'beta', createdAt: new Date(end).toISOString(),
-        status: 'staged', access: 'public', actor: review.actor, actorType: 'trusted automation'};
+        status: 'staged', shasum, access: 'public', actor: review.actor, actorType: 'trusted automation'};
     const attachment = {content_type: 'application/vnd.dev.sigstore.bundle.v0.3+json', length: bundle.length, data: bundle};
     const view = {...row, _attachments: {[key]: attachment}};
     const list = {items: [row], total: 1, page: 0, perPage: 100};
-    return {approved, receipt, proof, review, row, view, list, download: archive};
+    return {approved, receipt, review, row, view, list, download: archive};
 }
 
 function harness(t) {
@@ -57,30 +55,23 @@ function harness(t) {
         if (f.raw) return new Response(f.raw);
         if (url.endsWith('/tarball')) return new Response(f.download);
         if (url.endsWith('/' + stageId)) return Response.json(f.view);
-        if (f.next && url.includes('page=1')) return Response.json(f.next);
         return Response.json(f.list);
     });
     return {paths, run(change = () => {}) {
         f = fixture();
         change(f);
-        return verifyStageReadback(f.approved, f.receipt, f.proof, f.review);
+        return readStageEvidence(f.approved, f.receipt, f.review, shasum);
     }};
 }
 
-test('reads the entire authenticated list, archive and matching signed view without approving', async t => {
+test('reads a unique stage and identifies whether npm returned a signature', async t => {
     const {paths, run} = harness(t);
-    const result = await run(f => {
-        f.next = {...f.list, total: 101, page: 1};
-        f.list.total = 101;
-        f.list.items = Array.from({length: 100}, (_, i) => ({...f.row, version: '2.0.' + i,
-            id: String(i).padStart(8, '0') + stageId.slice(8)}));
-        delete f.view.status;
-    });
+    const result = await run(f => { delete f.view.status; });
     assert.deepEqual(paths, ['?package=%40signalsafe%2Fexample&page=0&perPage=100',
-        '?package=%40signalsafe%2Fexample&page=1&perPage=100', '/' + stageId + '/tarball', '/' + stageId]);
-    assert.deepEqual(result, {decision: 'hold', publish: false, approval: false, stageId, runId, revision,
-        sha256: sha(archive), bodySHA256: sha('wire'), bundleSHA256: sha(bundle)});
+        '/' + stageId + '/tarball', '/' + stageId]);
+    assert.deepEqual(result, {stageId, registryBundleSHA256: sha(bundle)});
     assert.deepEqual(await run(), result);
+    assert.deepEqual(await run(f => { delete f.view._attachments; }), {stageId, registryBundleSHA256: null});
 });
 
 test('refuses CI, stale approvals and mismatched inputs before contacting the registry', async t => {
@@ -91,9 +82,8 @@ test('refuses CI, stale approvals and mismatched inputs before contacting the re
         delete process.env[key];
     }
     for (const [field, keys] of Object.entries({
-        proof: Object.keys(fixture().proof),
         approved: ['name', 'version', 'channel', 'sha256', 'integrity', 'revision'],
-        receipt: Object.keys(fixture().receipt), review: ['actor', 'token', 'start', 'end', 'runId'],
+        receipt: Object.keys(fixture().receipt), review: ['actor', 'token', 'start', 'end', 'runId', 'stageId'],
     })) {
         for (const key of keys) await assert.rejects(run(f => { delete f[field][key]; }));
     }
@@ -107,11 +97,10 @@ test('refuses CI, stale approvals and mismatched inputs before contacting the re
     assert.deepEqual(paths, []);
 });
 
-test('fails closed on incomplete, duplicate, substituted or unsigned stages', async t => {
+test('fails closed on incomplete, duplicate, substituted or ambiguous stages', async t => {
     const {run} = harness(t);
     await assert.rejects(run(f => { f.fail = true; }), {message: 'Authenticated npm stage read failed'});
     await assert.rejects(run(f => { f.raw = '{"total":1,"total":0}'; }), /Ambiguous/);
-    await assert.rejects(run(f => { delete f.view._attachments; }), /Missing authenticated stage provenance/);
     for (const field of ['row', 'view']) {
         for (const key of Object.keys(fixture().row)) {
             await assert.rejects(run(f => { f[field][key] = 'different'; }));
@@ -129,6 +118,14 @@ test('fails closed on incomplete, duplicate, substituted or unsigned stages', as
         f => { f.view._attachments['extra.sigstore'] = {}; },
         f => { f.view._attachments[key].content_type = 'text/plain'; },
         f => { f.view._attachments[key].length++; },
-        f => { f.view._attachments[key].data = 'x'.repeat(bundle.length); },
+        f => { f.view._attachments[key].extra = true; },
+        f => { f.view._attachments[key].length = 0; f.view._attachments[key].data = ''; },
+        f => { f.view._attachments[key].data = '—'.repeat(350000); f.view._attachments[key].length = 350000; },
+        f => { f.view._attachments = {}; }, f => { f.view._attachments = null; },
+        f => { f.view._attachments = []; }, f => { f.view.provenance = false; },
+        f => { f.list._attachments = {}; }, f => { f.row._attachments = {}; }, f => { f.list.items.push(f.row); },
+        f => { f.review.actor = f.row.actor = f.view.actor = 'other automation'; },
+        f => { f.list.total = 101; }, f => { f.row.shasum = f.view.shasum = 'c'.repeat(40); },
+        f => { f.review.stageId = '01234567' + stageId.slice(8); },
     ]) await assert.rejects(run(change));
 });

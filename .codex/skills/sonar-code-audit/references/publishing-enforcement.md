@@ -131,13 +131,14 @@ and all observed publisher records. Publisher records contain `registry`,
 sanitized visible publisher section/table. The expected policy uses the same
 identity/action fields, without observed evidence or IDs.
 
-For npm the API-native actions `createPackage` and `createStagedPackage` correspond
-to the UI's `npm publish` and `npm stage publish`. For PyPI `upload` is a local
+For npm the API-native actions `createPackage`, `createStagedPackage` and
+`manageDistTags` correspond to direct publishing, staging and independent tag
+management. Record every grant. For PyPI `upload` is a local
 capability label for trusted publication, not a claimed per-binding UI permission
-list. The existing nineteen npm bindings deliberately have an explicit `null`
-environment in policy: they restrict owner/repository/caller workflow, but are
-**not environment-restricted**. Do not describe them as such or silently create
-an environment. All seven PyPI bindings require exactly `pypi`; empty, omitted,
+list. Standalone npm bindings with an explicit `null` environment restrict the
+owner, repository and caller workflow only. Preserve those exact contracts.
+Public successor staging requires the protected `npm` environment.
+All PyPI bindings require exactly `pypi`; empty, omitted,
 `null`, `(Any)`, wildcard and mismatching environments fail. Owner, repository
 and workflow never accept wildcards. Additional bindings, including former
 `tree-spec-python` identities, fail even when a valid binding remains.
@@ -198,7 +199,8 @@ work does not itself authorize a package release or credential revocation.
 ## Public Yarn rehearsal
 
 Platform, Learning, Simulator, TreeSpec Editors and Content Editors are public
-successors with private originals. The successors are rehearsal-only. Keep registry writes, staging and grant changes disabled.
+successors with private originals. Rehearsals cannot write to a registry,
+request publisher credentials or change grants. Production remains paused.
 A merged same-repository PR with one matching label selects a channel. Require
 a fresh first-attempt owner dispatch on current main for the exact package,
 version and revision. Use prerelease approval for `release:alpha`,
@@ -206,8 +208,9 @@ version and revision. Use prerelease approval for `release:alpha`,
 approval for `release:stable` (latest). Neither authorizes a registry write.
 
 Run `verify_publishing.py --root . --yarn-rehearsal --repository OWNER/REPO`
-in a dedicated required step from the checkout root. A rehearsal cannot
-replace `--policy` or live inventory checks. Its only successful decision is
+in a dedicated required step from the checkout root. Only Platform's pinned
+Core pilot uses `--yarn-stage-pilot` in place of `--yarn-rehearsal`. Neither
+mode replaces `--policy` or live inventory checks. Both return only
 `hold`, with zero publishers checked, `publish: false` and `staged: false`.
 The receipt envelope contains exactly `packages`, `publish`, `revision`,
 `runAttempt` and `runId`. Reject additional fields, including staging or
@@ -234,14 +237,55 @@ Reject partial selection and occupied versions. Learning must retire the
 source-built Page override before any labeled rehearsal. Keep private report
 uploads disabled on public runs.
 
-Future cutover needs separately approved stage-only OIDC with a protected
-environment, fresh reviewed grants, verified public build provenance for the
-tested digest and independent approval using npm 2FA. Verify the unique stage
-ID and read back the exact package, version, digest and channel before approval.
-A successful CLI exit or dry-run mode flag is insufficient. Reject missing or
-extra attachments, mismatched bytes and unsigned or unverified provenance.
-Keep the registry signature, attestation and consumer checks below. Do not
-enable a writer or mint credentials in a rehearsal.
+1. **Staging.** Require separate authorization, fresh reviewed grants and
+   [stage-only OIDC](https://docs.npmjs.com/trusted-publishers/) for the exact
+   workflow and main-only `npm` environment. Disallow direct publishing, tag
+   management and token bypass. Verify the exact staging POST to npm before
+   sending it once. Require exactly the tested Yarn archive and its Sigstore
+   bundle as attachments. Reject redirects and retries. Verify
+   the signed SLSA subject, SHA-512, issuer, workflow, source revision, builder,
+   run, attempt and transparency evidence against independent trusted inputs.
+   Retain the exact request without credentials, its proof and the stage receipt.
+2. **Independent review.** Outside CI, repeat signed-request verification.
+   With an authenticated maintainer session, match the receipt to a unique
+   [npm stage](https://docs.npmjs.com/staged-publishing/#review-a-staged-package)
+   in state `staged`. Check its ID, package, version, tag, access, trusted actor
+   and creation time against the run. Compare the downloaded archive byte
+   for byte with the signed and consumer-tested candidate. The
+   [stage API](https://api-docs.npmjs.com/#tag/Stage) can return metadata only.
+   If the attachment field is absent, record registry retention as unknown.
+   The signed upload establishes provenance for the matching downloaded bytes.
+   If attachments are present, require exactly the matching signature. Reject
+   empty, malformed, conflicting or extra evidence. Missing upload proof,
+   stale evidence or ambiguity blocks approval.
+3. **Publication.** Recheck protected main, release label, owner authorization,
+   complete checks, live grants and stage identity immediately before approval.
+   Only a separately authorized maintainer may approve that single stage
+   interactively with npm 2FA. Approval publishes the version immediately.
+   Never batch, automate approval or promote a release automatically.
+4. **After publication.** Immediately fetch the exact version from npm.
+   Require the expected tag, identity, integrity and identical archive bytes.
+   Verify the npm registry signature against trusted keys and require both
+   [attestations](https://docs.npmjs.com/generating-provenance-statements/).
+   Verify the registry publish attestation for that package, version and digest.
+   Verify the public build attestation independently against the same signed
+   subject, build identity and source claims as the staging review. Compare
+   the exact signed payload independently of outer bundle property order.
+   Reject conflicting source revisions or a prerelease tagged `latest`.
+   Require clean installed consumer checks. Missing, ambiguous or invalid evidence freezes promotion,
+   dependent releases and adoption until resolved. A successful CLI exit alone
+   cannot establish these checks.
+
+Run the two ESM functions in a trusted maintainer process outside CI.
+Call `reviewStage(plan, request, receipt, context)` from `scripts/stage.mjs`.
+Use the independently verified plan, original request bytes, stage receipt
+and fresh authenticated context. Pin the run ID, expected stage ID, actor
+and job time window independently. Never save the session credential.
+Retain the returned hold record in trusted storage. After a separately
+authorized publication, call `verifyPublished(plan, request, review, stageId)`
+from `scripts/registry-evidence.mjs` with that record and the independently
+approved stage ID. A successful result still requires consumer checks.
+Neither function grants authority to publish or adopt.
 
 ### Private npm cutover requirements
 

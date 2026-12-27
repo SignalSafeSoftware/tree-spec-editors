@@ -1017,9 +1017,11 @@ YARN_SHARED_INPUTS = (
     "scripts/public-transfer.mjs",
     "scripts/stage.mjs",
     "scripts/stage-readback.mjs",
+    "scripts/registry-evidence.mjs",
     "tests/transfer.test.mjs",
     "tests/public-transfer.test.mjs",
     "tests/stage-readback.test.mjs",
+    "tests/registry-evidence-cases.mjs",
     "tests/stage.test.mjs",
     "tests/transfer-fixture.mjs",
 
@@ -1031,7 +1033,7 @@ YARN_SHARED_INPUTS = (
     "scripts/private-signature.mjs",
     "tests/private-signature.test.mjs",
 )
-YARN_SHARED_DIGEST = "5306f97f5e156e2a8fa4d30700e37c0aff1b4b6d7137c8b17a3cfb7822b01709"
+YARN_SHARED_DIGEST = "180f17e86989dead758428e73a1ae3ef3c7aee722ec28fbe321ae7319d73bce0"
 YARN_INPUTS = (
     ".yarnrc.yml", "scripts/release-policy.mjs", "tests/release.test.mjs", "tests/rehearse-release.sh",
     "scripts/audit-dependencies.mjs", "tests/audit-dependencies.test.mjs",
@@ -1103,7 +1105,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "f8a8674e0ecc5caf73d46391a2a332100b81ab6fd3e57f087e9daf0c5d526d9b",
+        "4d42de5574f0c1192a1528dcffe9a51ab4ab054b4c4026f84aa80064bd6f44b6",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1113,7 +1115,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "caaf227810dd34b7ac802748fcf1e2280e08462fdaf9be416c690cbdf65297b3",
+        "110380043516670c6354cb098c24c4a9a7c40770149efd76d12b1fec8344343a",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),
@@ -1131,14 +1133,43 @@ def rehearsal_digest(root: Path, workflows: dict[str, object], paths: tuple[str,
     return hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
 
 
-def verify_yarn_rehearsal(root: Path, repository: str) -> dict[str, object]:
+CI_WORKFLOW = "ci.yml"
+PILOT_REPOSITORY = "SignalSafeSoftware/platform"
+PILOT_INPUTS = (
+    ".github/actions/replay/action.yml",
+    ".github/stage-policy.json",
+    "scripts/core-pilot.mjs",
+    "scripts/pilot-plugin.cjs",
+    "tests/core-pilot.test.mjs",
+    "packages/core/typescript/package.json",
+    ".codex/skills/sonar-code-audit/scripts/verify_publishers.py",
+    ".codex/skills/sonar-code-audit/scripts/verify_sonar.py",
+)
+PILOT_DIGEST = "7e6e636c59ae0875eb91e4a6e4732d8cbcdeb03099956a64765e7e2aba57a6dd"
+
+
+def check_pilot_job(job: dict[str, object]) -> None:
+    require_gates(job, ["complete", "verify", "release"], "Core staging")
+    require(job.get("environment") == {"name": "npm", "deployment": "false"}, "protected npm environment required")
+    require(job.get("permissions") == {
+        "contents": "read", "pull-requests": "read", "id-token": "write",
+    }, "unexpected Core staging permissions")
+    require(job.get("runs-on") == "ubuntu-latest", "hosted Core staging runner required")
+
+
+def verify_yarn_rehearsal(root: Path, repository: str, *, pilot: bool = False) -> dict[str, object]:
     require(repository in YARN_REHEARSALS, "no reviewed Yarn rehearsal for this repository")
     profile = YARN_REHEARSALS[repository]
+    if pilot:
+        require(repository == PILOT_REPOSITORY, "pilot restricted to Platform")
+        profile = YarnRehearsal(PILOT_DIGEST, profile.paths + PILOT_INPUTS)
     manifest = load_json(Path("package.json"), root)
     require(manifest.get("private") is True, "workspace root must be private")
     require(manifest.get("packageManager") == "yarn@4.19.0", "unexpected Yarn version")
     check_npmrc(root)
     workflows = read_workflows(root)
+    if pilot:
+        check_pilot_job(job_at(workflows, CI_WORKFLOW, "stage_core"))
     allowed = {"contents": "read", "pull-requests": "read"}
     for filename, workflow in workflows.items():
         source = json.dumps(workflow)
@@ -1150,19 +1181,22 @@ def verify_yarn_rehearsal(root: Path, repository: str) -> dict[str, object]:
         )
         for name, raw in jobs(workflow).items():
             job = mapping(raw, name)
+            # The only exception also requires the exact whole-workflow and helper digest below.
+            if pilot and (filename, name) == (CI_WORKFLOW, "stage_core"):
+                continue
             require(
                 permission(job, workflow).items() <= allowed.items(),
                 f"{filename}/{name}: only read access is permitted",
             )
             require(classify(job, workflow) is None, f"{filename}/{name}: publication is paused")
     invocation(
-        job_at(workflows, "ci.yml", profile.verifier_job),
+        job_at(workflows, CI_WORKFLOW, profile.verifier_job),
         SOURCE_VERIFIER,
-        {"--root", "--repository", "--yarn-rehearsal"},
+        {"--root", "--repository", "--yarn-stage-pilot" if pilot else "--yarn-rehearsal"},
         {"--policy"},
         repository,
     )
-    require_gates(job_at(workflows, "ci.yml", "release"), list(profile.gates), "Yarn replay")
+    require_gates(job_at(workflows, CI_WORKFLOW, "release"), list(profile.gates), "Yarn replay")
     shared = rehearsal_digest(root, {}, YARN_SHARED_INPUTS)
     require(shared == YARN_SHARED_DIGEST, "unreviewed shared Yarn sources")
     actual = rehearsal_digest(root, workflows, profile.paths)
@@ -1171,7 +1205,7 @@ def verify_yarn_rehearsal(root: Path, repository: str) -> dict[str, object]:
         "schemaVersion": 1,
         "repository": repository,
         "status": "passed",
-        "scope": "yarn-rehearsal-only",
+        "scope": "core-stage-source-only" if pilot else "yarn-rehearsal-only",
         "sharedSourceSha256": shared,
         "profileSha256": actual,
         "sourceSha256": hashlib.sha256(bytes.fromhex(shared + actual)).hexdigest(),
@@ -1195,12 +1229,13 @@ def main(
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--policy", type=Path)
     mode.add_argument("--yarn-rehearsal", action="store_true", help="Read-only source check only")
+    mode.add_argument("--yarn-stage-pilot", action="store_true", help="Verify the pinned Core stage-only workflow")
     parser.add_argument("--repository", required=True)
     args = parser.parse_args(argv)
     try:
         require(args.root == Path("."), "Run from the repository root and pass --root .")
-        if args.yarn_rehearsal:
-            result = verify_yarn_rehearsal(Path.cwd(), args.repository)
+        if args.yarn_rehearsal or args.yarn_stage_pilot:
+            result = verify_yarn_rehearsal(Path.cwd(), args.repository, pilot=args.yarn_stage_pilot)
         else:
             require(
                 args.policy == POLICY_FILE,
