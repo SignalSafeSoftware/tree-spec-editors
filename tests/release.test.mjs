@@ -27,6 +27,8 @@ test('public rehearsal requires a fresh owner dispatch on the exact protected su
     const {env} = fixture('1.0.0', 'stable', 'production');
     Object.assign(env, {
         GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF_PROTECTED: 'true',
+        GITHUB_WORKFLOW_REF: successor.name + '/.github/workflows/ci.yml@refs/heads/main',
+        GITHUB_SHA: 'a'.repeat(40), GITHUB_WORKFLOW_SHA: 'a'.repeat(40),
         GITHUB_ACTOR: 'denverprogrammer', GITHUB_TRIGGERING_ACTOR: 'denverprogrammer',
         GITHUB_REPOSITORY: successor.name, GITHUB_REPOSITORY_ID: String(successor.id),
         GITHUB_REPOSITORY_OWNER_ID: '274973613',
@@ -39,7 +41,7 @@ test('public rehearsal requires a fresh owner dispatch on the exact protected su
     const event = {repository, inputs};
     verifyDispatch(env, event);
     for (const key of Object.keys(env)) {
-        if (key !== 'GITHUB_RUN_ID' && key !== 'GITHUB_SHA') {
+        if (key !== 'GITHUB_RUN_ID') {
             assert.throws(() => verifyDispatch({...env, [key]: 'wrong'}, event));
         }
     }
