@@ -2,12 +2,12 @@
 
 This repository groups related packages for coordinated changes and verification. Each package keeps its public npm identity, license and independent version. TreeSpec and TreeSpec Assessment remain independent. The original repositories still own releases and Pages.
 
-| Package | Imported version | Imported toolchain | Upstream commit |
+| Package | Imported version | Imported toolchain | Reviewed snapshot |
 | --- | --- | --- | --- |
-| [@signalsafe/tree-spec-editor](packages/editor/react/) | 0.6.0 | npm@11.21.2 | [`dc31cc65`](https://github.com/SignalSafeSoftware/tree-spec-editor/commit/dc31cc65dc4ff25bd2d2628cd92184ca520848c0) |
-| [@signalsafe/tree-spec-editor-core](packages/core/) | 0.2.8 | yarn@4.19.0 | [`b3844e88`](https://github.com/SignalSafeSoftware/tree-spec-editor-core/commit/b3844e8849f4f6d7e8f8cae1ab01f088820fea6e) |
-| [@signalsafe/tree-spec-editor-react](packages/canvas/react/) | 0.4.1 | npm@11.21.2 | [`9d6717c0`](https://github.com/SignalSafeSoftware/tree-spec-editor-react/commit/9d6717c06cea879cb3752db62bbe9584f24c09ec) |
-| [@signalsafe/tree-spec-editor-theme-bootstrap](packages/theme/bootstrap/) | 0.3.22 | npm@11.21.2 | [`9c4851fb`](https://github.com/SignalSafeSoftware/tree-spec-editor-theme-bootstrap/commit/9c4851fb9ffad830aa5a9bfc1093b5e45cb64893) |
+| [@signalsafe/tree-spec-editor](packages/editor/react/) | 0.6.0 | npm@11.21.2 | `28e2e14e` |
+| [@signalsafe/tree-spec-editor-core](packages/core/) | 0.2.8 | yarn@4.19.0 | `0ec7b4cb` |
+| [@signalsafe/tree-spec-editor-react](packages/canvas/react/) | 0.4.1 | npm@11.21.2 | `138fe03b` |
+| [@signalsafe/tree-spec-editor-theme-bootstrap](packages/theme/bootstrap/) | 0.3.22 | npm@11.21.2 | `db5332d9` |
 
 The root workspace list defines the library directories. `node scripts/workspaces.mjs` resolves their stable package names for CI, coverage and consumer checks. Package selection and proposed tags use the npm name without its scope, independent of directory depth. Keep imports on published subpaths and avoid reaching into sibling source trees.
 
@@ -37,12 +37,9 @@ Run library scripts with `yarn workspace @signalsafe/tree-spec-editor-core typec
 
 [Prepare the patched matcher](docs/dependency-patches.md#isolated-npm-fixtures) at the repository root first. On Node 24, install the standalone registry consumer with `npm ci --prefix packages/editor/react/showcase --ignore-scripts --engine-strict --strict-peer-deps` before running the gallery suite. The showcase exercises published packages independently of workspace links. Keep the separate React 18 qualification installs outside the workspace.
 
-The [verification workflow](.github/workflows/ci.yml) builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Main pushes and manual branch runs require a provisioned SonarCloud project, the PACKAGES_SONAR_TOKEN scan secret and a project-specific SONAR_READ_TOKEN with Browse permission. Keep the `sonar-verification` environment restricted to protected main.
-For an approved pre-merge scan, verify the exact revision and temporarily
-allow only that branch. The owner must start a fresh verification with
-no release approval or candidate. Remove the rule immediately after the
-scan and verify main-only access. PR jobs do not request a scan. Keep both
-Sonar credentials in the protected environment before public use.
+The [verification workflow](.github/workflows/ci.yml) builds each supported Node lane and passes the Node 24 archives to clean React 18 and 19 consumers. It checks installed identity, exports, runtime imports and dependency resolution. It verifies the reports against [the coverage inventory](sonar-coverage.json). Protected main pushes and manual main runs require a provisioned SonarCloud project, the PACKAGES_SONAR_TOKEN scan secret and a project-specific SONAR_READ_TOKEN with Browse permission. Keep the `sonar-verification` environment restricted to protected main.
+
+Pull requests and develop pushes run without a credentialed environment. Only protected main can transfer the reviewed coverage reports to a fresh analysis runner. A future public successor requires a reviewed repository ID and a separate main-only `public-sonar-verification` environment with project-scoped credentials. Keep inventory artifacts private.
 
 ## Rehearse releases
 

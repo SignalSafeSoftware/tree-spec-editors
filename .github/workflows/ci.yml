@@ -31,21 +31,17 @@ jobs:
       packages: ${{ steps.select.outputs.packages }}
       paths: ${{ steps.select.outputs.paths }}
     steps:
-      - name: Require private verification in the owning repository
+      - name: Require the owning repository and a permitted event
         if: >-
-          github.repository != 'SignalSafeSoftware/tree-spec-editors' || github.repository_id != '1503420474' ||
-          !github.event.repository.private || github.event.repository.fork ||
-          (github.ref == 'refs/heads/main' && !github.ref_protected)
-        run: exit 1
-      - name: Restrict off-main scans to the owner and a separately authorized branch
-        if: >-
-          github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
-          (github.ref_type != 'branch' || github.actor_id != '13615806' ||
-           github.triggering_actor != github.actor || github.run_attempt != '1' ||
-           inputs.release_approval != 'none' || inputs.release_candidate != '')
+          !(github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.repository_id == '1503420474' &&
+          github.repository_owner_id == '274973613' && !github.event.repository.fork && !github.event.repository.archived &&
+          ((github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'develop')) ||
+           (github.event_name == 'push' && github.ref == 'refs/heads/develop') ||
+           ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+            github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.default_branch == 'main')))
         run: exit 1
       - name: Require a full rehearsal for release approval
-        if: github.event_name == 'workflow_dispatch' && inputs.package != '' && (inputs.release_candidate != '' || (inputs.release_approval || 'none') != 'none')
+        if: github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.package != '' && (inputs.release_candidate != '' || (inputs.release_approval || 'none') != 'none')
         run: |
           echo "::error::Leave package blank when requesting release approval or specifying a release candidate."
           exit 1
@@ -56,6 +52,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Verify selection, dependency boundaries and release order
         run: |
           mkdir -p coverage
@@ -115,6 +112,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
+          package-manager-cache: false
       - uses: $/.github/actions/setup-packages
         with:
           owner: ${{ matrix.package }}
@@ -262,11 +260,6 @@ jobs:
     if: needs.plan.outputs.packages != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && 'sonar-verification' || 'pr-checks' }}
-      deployment: false
-    env:
-      RUN_SONAR: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -275,6 +268,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
@@ -301,7 +295,7 @@ jobs:
           done
       - uses: $/.github/actions/setup-packages
         with:
-          owner: ${{ env.RUN_SONAR == 'true' && 'all' || '' }}
+          owner: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'all' || '' }}
       - name: Lint shared tooling and verify the complete cross-platform lock inventory
         run: |
           yarn lint scripts tests
@@ -340,7 +334,7 @@ jobs:
           echo "sha256=$(sha256sum coverage/rehearsal.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: candidate
-        if: github.event_name == 'workflow_dispatch' && inputs.release_approval != 'none' && inputs.release_candidate != ''
+        if: github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && inputs.release_approval != 'none' && inputs.release_candidate != ''
         with:
           name: yarn-candidate-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/yarn-candidate
@@ -361,10 +355,81 @@ jobs:
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
           echo "Rehearsal receipt $ARTIFACT_ID SHA-256 $DIGEST. Publication disabled." >> "$GITHUB_STEP_SUMMARY"
       - name: Report deferred SonarCloud verification
-        if: env.RUN_SONAR != 'true'
-        run: echo 'SonarCloud scan and independent inventory skipped for this event. Verify both on the matching main revision before release.' >> "$GITHUB_STEP_SUMMARY"
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+        run: echo 'SonarCloud requires a separate protected main run.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Transfer only validated native coverage for this main revision
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.ref_protected
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: native-sonar-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            coverage/plan.lcov
+            coverage/audit.lcov
+            coverage/sonar-policy.xml
+            packages/editor/react/coverage/lcov.info
+            packages/editor/react/coverage/config.lcov
+            packages/core/coverage/lcov.info
+            packages/core/coverage/config.lcov
+            packages/canvas/react/coverage/lcov.info
+            packages/canvas/react/coverage/config.lcov
+            packages/theme/bootstrap/coverage.lcov
+
+  sonar:
+    name: Protected main analysis and inventory
+    needs: consumers
+    if: >-
+      github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.repository_id == '1503420474' &&
+      github.repository_owner_id == '274973613' && !github.event.repository.fork && !github.event.repository.archived &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    environment:
+      name: ${{ github.event.repository.private && 'sonar-verification' || 'public-sonar-verification' }}
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install pinned verification dependencies
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: native-sonar-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/native-sonar
+          digest-mismatch: error
+          skip-decompress: true
+      - name: Require exactly the reviewed reports and a matching checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python - "$RUNNER_TEMP"/native-sonar/* <<'PYTHON'
+          import json, sys, zipfile
+          from pathlib import Path
+          source, = sys.argv[1:]
+          reports = json.loads(Path('sonar-coverage.json').read_text())['reports']
+          with zipfile.ZipFile(source) as archive:
+              if sorted(archive.namelist()) != sorted(reports):
+                  raise ValueError('Unexpected coverage file set')
+              for entry in archive.infolist():
+                  path = Path(entry.filename)
+                  if (path.is_absolute() or '..' in path.parts or not path.resolve().is_relative_to(Path.cwd())
+                          or path.suffix not in ('.xml', '.lcov', '.info') or not 0 < entry.file_size <= 64 * 1024 * 1024):
+                      raise ValueError('Invalid coverage report')
+                  path.parent.mkdir(parents=True, exist_ok=True)
+                  with path.open('xb') as target:
+                      target.write(archive.read(entry))
+          PYTHON
       - name: Verify and install SonarScanner CLI
-        if: env.RUN_SONAR == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -386,14 +451,13 @@ jobs:
           echo "$PWD/sonar-scanner-$release/bin" >> "$GITHUB_PATH"
       - name: Scan the complete trusted branch revision
         id: scan
-        if: env.RUN_SONAR == 'true'
         run: sonar-scanner -Dsonar.projectBaseDir=. -Dsonar.scm.revision="$GITHUB_SHA"
         env:
           SONAR_HOST_URL: https://sonarcloud.io
           SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
       - name: Require current Sonar inventories and coverage
         id: inventory
-        if: ${{ !cancelled() && env.RUN_SONAR == 'true' && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
         env:
           SONAR_TOKEN: ${{ secrets.PACKAGES_SONAR_TOKEN }}
           SONAR_READ_TOKEN: ${{ secrets.SONAR_READ_TOKEN }}
@@ -413,17 +477,19 @@ jobs:
   complete:
     name: Required migration checks
     if: always()
-    needs: [plan, verify, consumers]
+    needs: [plan, verify, consumers, sonar]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require all selected checks
         env:
+          ANALYSIS: ${{ needs.sonar.result }}
           PLAN: ${{ needs.plan.result }}
           PACKAGES: ${{ needs.plan.outputs.packages }}
           VERIFY: ${{ needs.verify.result }}
           CONSUMERS_RESULT: ${{ needs.consumers.result }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_REF" == refs/heads/develop ]]; then test "$ANALYSIS" = skipped; else test "$ANALYSIS" = success; fi
           test "$PLAN" = success
           expected=success
           if test "$PACKAGES" = '[]'; then expected=skipped; fi
@@ -433,7 +499,7 @@ jobs:
   release:
     name: Check label and owner approval (publishing paused)
     needs: [complete, consumers]
-    if: github.event_name == 'workflow_dispatch' && needs.complete.result == 'success' && needs.consumers.result == 'success' && inputs.release_candidate != ''
+    if: github.event.repository.private && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && needs.complete.result == 'success' && needs.consumers.result == 'success' && inputs.release_candidate != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -1061,7 +1061,7 @@ def planned_inputs(name: str) -> tuple[str, ...]:
 
 YARN_REHEARSALS = {
     "SignalSafeSoftware/platform": YarnRehearsal(
-        "76fc017177098577494b5c6d128ff33982f7e8363f9d1b7249e3c8e0480a725a",
+        "cd68c6a51c38dd8698d2631ab3894075698617252d39c185d3e4aebca562eb60",
         PAIRED_INPUTS + evidence_inputs("platform", "platform-fixture") + (
             "scripts/private-profile.mjs", "scripts/private-release.mjs",
             "scripts/private-decision.mjs", "scripts/private-target.mjs", "scripts/transfer.mjs",
@@ -1069,16 +1069,19 @@ YARN_REHEARSALS = {
         ),
     ),
     "SignalSafeSoftware/learning": YarnRehearsal(
-        "b94d19780ec53d48aa992081dfe717cd6d2b3399506081d7bb47f5794ec3eac2",
+        "995723aa634b5ef122b88b294f51b801f8622a54e322639a39b1a6dadefac6dc",
         PAIRED_INPUTS + evidence_inputs("learning", "learning-fixture") + (
             "scripts/prepare-page.mjs",
             "tests/prepare-page.test.mjs",
+            "scripts/restore-editor-fixtures.mjs",
+            "tests/restore-editor-fixtures.test.mjs",
+            "packages/react/docs/reactflow13-cohort.json",
             ".github/actions/check-react/action.yml",
             ".github/actions/restore-build/action.yml",
         ),
     ),
     "SignalSafeSoftware/content-editors": YarnRehearsal(
-        "4c1184bbb7931f288cbcf8bf2921d4bfeea7709703d4086f6e9583506d401e3f",
+        "e5ba1b9630853f1e4bd57e091114ea6ad398467a5a867988457702bf870ac088",
         EDITOR_INPUTS + evidence_inputs("content-editors", "private-bundle") + (
             "packages/page/react/scripts/check-package.mjs",
             "packages/slide/react/tests/package/check.mjs",
@@ -1090,7 +1093,7 @@ YARN_REHEARSALS = {
         gates=("complete", "verify", "slide"),
     ),
     "SignalSafeSoftware/simulator": YarnRehearsal(
-        "85de89cd810a25c15c0ca95da7f0fc64b9ccff9bfb26251e026635e732dda5a0",
+        "b0dee5a71d43c6ccb521cab654b86dc5ddad23d8c437f9500695d02d6d6e6d35",
         planned_inputs("simulator") + (
             "scripts/smoke-consumer.mjs",
             "scripts/smoke-package-checks.mjs",
@@ -1100,7 +1103,7 @@ YARN_REHEARSALS = {
         gates=("complete", "consumers"),
     ),
     "SignalSafeSoftware/tree-spec-editors": YarnRehearsal(
-        "f745111dc2f5a75196cbcc86f1542e5dc2488a832da5b46dd184e9d1afbbf0e3",
+        "70f0253244669a9029ad9fc3f4dfc4b4767616288722d239b58e55924a00ebb4",
         planned_inputs("tree-spec-editors") + ("scripts/package-archive.mjs",),
         verifier_job="plan",
         gates=("complete", "consumers"),
