@@ -74,7 +74,7 @@ async function checkPublish(load, cachePath, keys, bundle, {name, version, archi
     const root = await load('@sigstore/tuf').getTrustedRoot({cachePath, forceCache: false});
     new Verifier(toTrustMaterial(root, () => key), {tlogThreshold: 1, timestampThreshold: 1}).verify(entity);
     const sha512 = createHash('sha512').update(archive).digest('hex');
-    const subject = {name: 'pkg:npm/' + name.replace('@', '%40') + '@' + version, digest: {sha512}};
+    const subject = {name: 'pkg:npm/' + name.replaceAll('@', '%40') + '@' + version, digest: {sha512}};
     const payload = Buffer.from(dsseEnvelope.payload, 'base64');
     assert.equal(payload.toString('base64'), dsseEnvelope.payload);
     assert.deepEqual(parse(payload), {
@@ -85,7 +85,7 @@ async function checkPublish(load, cachePath, keys, bundle, {name, version, archi
 
 async function registryEvidence(target) {
     const {name, version, channel, archive, integrity} = target;
-    const path = name.replace('/', '%2f');
+    const path = name.replaceAll('/', '%2f');
     const pack = parse(await read(registry + '/' + path, 16 * 1024 * 1024));
     assert.equal(pack.name, name);
     assert.equal(pack['dist-tags'][channel], version, 'Wrong public tag');

@@ -15,15 +15,15 @@ export async function exercisePublication(t, plan, request, review, load) {
         rawBytes: publicKey.export({type: 'spki', format: 'der'}).toString('base64')};
     const keys = ['npm:signatures', 'npm:attestations'].map(keyUsage => ({keyId, keyUsage, publicKey: key}));
     const signature = sign('sha256', Buffer.from(name + '@' + version + ':' + integrity), privateKey);
-    const path = registry + '/' + name.replace('/', '%2f');
+    const path = registry + '/' + name.replaceAll('/', '%2f');
     const tarball = registry + '/' + name + '/-/' + name.split('/')[1] + '-' + version + '.tgz';
-    const url = registry + '/-/npm/v1/attestations/' + name.replace('/', '%2f') + '@' + version;
+    const url = registry + '/-/npm/v1/attestations/' + name.replaceAll('/', '%2f') + '@' + version;
     const dist = {integrity, tarball, signatures: [{keyid: keyId, sig: signature.toString('base64')}],
         attestations: {url, provenance: {predicateType: buildType}}};
     const pack = {name, 'dist-tags': {[channel]: version}, time: {[version]: new Date().toISOString()},
         versions: {[version]: {name, version, dist}}};
     const build = JSON.parse(JSON.parse(request.body)._attachments[name + '-' + version + '.sigstore'].data);
-    const subject = [{name: 'pkg:npm/' + name.replace('@', '%40') + '@' + version,
+    const subject = [{name: 'pkg:npm/' + name.replaceAll('@', '%40') + '@' + version,
         digest: {sha512: createHash('sha512').update(archive).digest('hex')}}];
     const statement = {_type: 'https://in-toto.io/Statement/v0.1', predicateType: publishType,
         subject, predicate: {name, version, registry}};
