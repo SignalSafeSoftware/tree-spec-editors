@@ -119,7 +119,7 @@ supply publisher evidence or provenance. Publishing remains paused.
 ### Stage-only beta pilot
 
 Leave `stage_beta` off for ordinary verification and dry replays. The only
-eligible candidate is `@signalsafe/tree-spec-editor-theme-bootstrap@0.4.0-beta.0`.
+eligible candidate is `@signalsafe/tree-spec-editor-react@0.5.0-beta.0`.
 First prepare a reviewed version PR, check sibling ranges and the immutable
 install, and review the updated source fingerprint. Leave the package filter blank to include all consumers.
 

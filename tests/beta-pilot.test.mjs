@@ -7,13 +7,13 @@ import test from 'node:test';
 import {pilotTransport, requirePilot} from '../scripts/beta-pilot.mjs';
 import plugin from '../scripts/pilot-plugin.cjs';
 
-const name = '@signalsafe/tree-spec-editor-theme-bootstrap';
-const version = '0.4.0-beta.0';
+const name = '@signalsafe/tree-spec-editor-react';
+const version = '0.5.0-beta.0';
 const approved = {name, version, revision: 'b'.repeat(40), channel: 'beta'};
 const plan = {approved, args: ['npm', 'publish', '--staged', '--provenance', '--access', 'public', '--tag', 'beta', '--json']};
 const registry = 'https://registry.npmjs.org';
-const target = registry + '/-/stage/package/@signalsafe%2ftree-spec-editor-theme-bootstrap';
-const exchange = {target: registry + '/-/npm/v1/oidc/token/exchange/package/@signalsafe%2ftree-spec-editor-theme-bootstrap', method: 'POST', body: null};
+const target = registry + '/-/stage/package/@signalsafe%2ftree-spec-editor-react';
+const exchange = {target: registry + '/-/npm/v1/oidc/token/exchange/package/@signalsafe%2ftree-spec-editor-react', method: 'POST', body: null};
 const request = {target, method: 'POST', body: {example: 'input'}, headers: {authorization: 'Bearer test-only'}};
 const stageId = '017823ab-11fa-4128-86aa-587879318aa1';
 const verified = ({body}) => ({provenanceVerified: true, bodySHA256: createHash('sha256').update(body).digest('hex')});
@@ -35,7 +35,7 @@ test('requires a fresh, single-run review of the exact beta and no production au
         {queueEmpty: false}, {independentReadbackReady: false}, {inventory: {...inventory, observer: 'unexpected'}}]) {
         assert.throws(() => check({...reservation, ...delta}));
     }
-    for (const delta of [{name: '@signalsafe/tree-spec-editor-core'}, {version: version.split('-')[0]}, {version: version + '.1'}, {channel: 'latest'}]) {
+    for (const delta of [{name: '@signalsafe/tree-spec-editor-theme-bootstrap'}, {version: version.split('-')[0]}, {version: version + '.1'}, {channel: 'latest'}]) {
         assert.throws(() => check(reservation, {...plan, approved: {...approved, ...delta}}));
     }
     assert.throws(() => check(reservation, {...plan, args: plan.args.filter(x => x !== '--staged')}));
@@ -100,7 +100,7 @@ test('the pinned Yarn plugin shares its guard across calls and blocks unsigned t
     process.env = {...env, GITHUB_WORKSPACE: cwd, RUNNER_TEMP: dir, ACTIONS_ID_TOKEN_REQUEST_URL: 'https://issuer.invalid/oidc'};
     writeFileSync(join(dir, 'pilot-plan.json'), JSON.stringify(plan));
     mkdirSync(join(dir, 'candidate'));
-    writeFileSync(join(dir, 'candidate/signalsafe-tree-spec-editor-theme-bootstrap-0.4.0-beta.0.tgz'), 'untrusted');
+    writeFileSync(join(dir, 'candidate/signalsafe-tree-spec-editor-react-0.5.0-beta.0.tgz'), 'untrusted');
     const wrap = plugin.factory().hooks.wrapNetworkRequest;
     await (await wrap(() => true, {method: 'GET', target: process.env.ACTIONS_ID_TOKEN_REQUEST_URL}))();
     await assert.rejects((await wrap(noFallback, {method: 'GET', target: 'https://unexpected.invalid'}))());
