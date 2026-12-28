@@ -29,6 +29,7 @@ from verify_sonar import repository_file
 
 PYPA_ACTION = "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086"
 SCRIPTS_PATH = ".codex/skills/sonar-code-audit/scripts/"
+NPM_MANIFEST_NAME = "package.json"
 POLICY_FILE = Path(".github/publishing-policy.json")
 INVENTORY_VERIFIER = "verify_publishers.py"
 SOURCE_VERIFIER = "verify_publishing.py"
@@ -598,7 +599,7 @@ def check_npmrc(root: Path) -> None:
 
 def check_manifest(root: Path, publisher: Publisher) -> None:
     if publisher.registry == "npm":
-        require(publisher.manifest.endswith("package.json"), "npm manifest must be package.json")
+        require(publisher.manifest.endswith(NPM_MANIFEST_NAME), "npm manifest must be package.json")
         data = load_json(Path(publisher.manifest), root)
         check_publish_config(data)
     else:
@@ -1141,7 +1142,7 @@ PILOT_INPUTS = (
     "scripts/beta-pilot.mjs",
     "scripts/pilot-plugin.cjs",
     "tests/beta-pilot.test.mjs",
-    "package.json",
+    NPM_MANIFEST_NAME,
     "upstreams.json",
     "packages/canvas/react/package.json",
     "packages/core/package.json",
@@ -1168,7 +1169,7 @@ def verify_yarn_rehearsal(root: Path, repository: str, *, pilot: bool = False) -
     if pilot:
         require(repository == PILOT_REPOSITORY, "pilot restricted to the reviewed repository")
         profile = replace(profile, digest=PILOT_DIGEST, paths=profile.paths + PILOT_INPUTS)
-    manifest = load_json(Path("package.json"), root)
+    manifest = load_json(Path(NPM_MANIFEST_NAME), root)
     require(manifest.get("private") is True, "workspace root must be private")
     require(manifest.get("packageManager") == "yarn@4.19.0", "unexpected Yarn version")
     check_npmrc(root)
