@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {pilotTransport, requirePilot} from '../scripts/beta-pilot.mjs';
+import {packages} from '../scripts/workspaces.mjs';
 import plugin from '../scripts/pilot-plugin.cjs';
 
 const name = '@signalsafe/tree-spec-editor';
@@ -24,22 +25,52 @@ function temporary(t) {
     return dir;
 }
 
-test('requires a fresh, single-run review of the exact beta and no production authority', () => {
-    const now = Date.now();
+test('binds staging to a fresh inventory, exact candidate, channel and reserved run', t => {
+    const workspace = packages.get(name);
+    const original = workspace.pkg;
+    t.after(() => {workspace.pkg = original;});
+    workspace.pkg = {name, version};
+    const now = Date.parse('2026-12-28T00:00:00Z');
     const inventory = {observer: 'denverprogrammer', observedAt: new Date(now).toISOString()};
-    const reservation = {revision: approved.revision, number: '34', inventory,
-        tokenBypassDisabled: true, queueEmpty: true, independentReadbackReady: true};
+    const reservation = {revision: approved.revision, number: '34', inventory, candidate: name + '@' + version,
+        channel: 'beta', tokenBypassDisabled: true, queueEmpty: true, independentReadbackReady: true};
     const check = (review, data = plan, time = now) => requirePilot(data, review, '34', time);
-    check(reservation);
-    for (const delta of [{number: '35'}, {revision: 'x'}, {tokenBypassDisabled: false},
-        {queueEmpty: false}, {independentReadbackReady: false}, {inventory: {...inventory, observer: 'unexpected'}}]) {
+    assert.equal(check(reservation), packages.get(name).dir);
+    for (const delta of [{number: '35'}, {revision: 'x'}, {candidate: 'other'}, {channel: 'latest'},
+        {tokenBypassDisabled: false}, {queueEmpty: false}, {independentReadbackReady: false},
+        {inventory: {...inventory, observer: 'unexpected'}}]) {
         assert.throws(() => check({...reservation, ...delta}));
     }
-    for (const delta of [{name: '@signalsafe/tree-spec-editor-react'}, {version: version.split('-')[0]}, {version: version + '.1'}, {channel: 'latest'}]) {
+    for (const delta of [{name: '@signalsafe/foreign'}, {version: '9.9.9'}, {channel: 'latest'}]) {
         assert.throws(() => check(reservation, {...plan, approved: {...approved, ...delta}}));
     }
     assert.throws(() => check(reservation, {...plan, args: plan.args.filter(x => x !== '--staged')}));
     for (const time of [now - 1, now + 3600000]) assert.throws(() => check(reservation, plan, time));
+    assert.throws(() => check(reservation, plan, Date.parse('2027-01-02T00:00:00Z')), /Backport/);
+});
+
+test('stable staging needs the exact enabled revision and stable dependencies for every workspace', t => {
+    const now = Date.parse('2026-12-28T00:00:00Z');
+    const inventory = {observer: 'denverprogrammer', observedAt: new Date(now).toISOString()};
+    for (const [id, workspace] of packages) {
+        const original = workspace.pkg;
+        t.after(() => {workspace.pkg = original;});
+        workspace.pkg = {name: id, version: '1.0.0', dependencies: {example: '^1.0.0 || ^2.0.0', peer: '>=2.10.10 <3'}};
+        const stable = {approved: {...approved, name: id, version: '1.0.0', channel: 'latest'},
+            args: plan.args.with(-2, 'latest')};
+        const review = {candidate: id + '@1.0.0', channel: 'latest', revision: approved.revision, number: '42',
+            inventory, tokenBypassDisabled: true, queueEmpty: true, independentReadbackReady: true};
+        const check = sha => requirePilot(stable, review, '42', now, sha);
+        assert.equal(check(approved.revision), workspace.dir);
+        workspace.pkg.optionalDependencies = {other: 'file:../local'};
+        assert.throws(() => check(approved.revision), /non-stable/);
+        delete workspace.pkg.optionalDependencies;
+        for (const sha of [undefined, '', 'a'.repeat(40)]) assert.throws(() => check(sha), /paused/);
+        for (const range of ['0.5.0-beta.0', '^0.4.0 || 0.5.0-beta.0', 'workspace:*', 'file:../lib', 'latest', '1 || ', '^1 || || ^2', '1.00.1']) {
+            workspace.pkg.peerDependencies = {example: range};
+            assert.throws(() => check(approved.revision), /non-stable/);
+        }
+    }
 });
 
 test('only an exchanged, verified stage request can send bytes once and retain credential-free proof', async t => {
@@ -47,6 +78,7 @@ test('only an exchanged, verified stage request can send bytes once and retain c
     const dir = temporary(t);
     const hook = pilotTransport(plan, dir, verified);
     await assert.rejects(hook(noFallback, request)());
+    await assert.rejects(hook(noFallback, {...exchange, target: exchange.target + '-other'})());
     await assert.rejects(hook(noFallback, {...exchange, target: exchange.target + '-other'})());
     await hook(() => true, exchange)();
     await assert.rejects(hook(noFallback, exchange)());
@@ -61,6 +93,7 @@ test('only an exchanged, verified stage request can send bytes once and retain c
         assert.equal(options.body.toString(), JSON.stringify(request.body));
         return Response.json({stageId}, {status: 201});
     });
+    await assert.rejects(hook(noFallback, {...request, target: target + '-other'})());
     const send = hook(noFallback, request);
     const first = send();
     await assert.rejects(send());
@@ -99,8 +132,7 @@ test('the pinned Yarn plugin shares its guard across calls and blocks unsigned t
     t.after(() => {process.env = env;});
     process.env = {...env, GITHUB_WORKSPACE: cwd, RUNNER_TEMP: dir, ACTIONS_ID_TOKEN_REQUEST_URL: 'https://issuer.invalid/oidc'};
     writeFileSync(join(dir, 'pilot-plan.json'), JSON.stringify(plan));
-    mkdirSync(join(dir, 'candidate'));
-    writeFileSync(join(dir, 'candidate/signalsafe-tree-spec-editor-0.7.0-beta.0.tgz'), 'untrusted');
+    writeFileSync(join(dir, 'stage-archive.tgz'), 'untrusted');
     const wrap = plugin.factory().hooks.wrapNetworkRequest;
     await (await wrap(() => true, {method: 'GET', target: process.env.ACTIONS_ID_TOKEN_REQUEST_URL}))();
     await assert.rejects((await wrap(noFallback, {method: 'GET', target: 'https://unexpected.invalid'}))());

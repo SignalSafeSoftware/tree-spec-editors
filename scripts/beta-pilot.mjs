@@ -2,31 +2,53 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { channel } from './release.mjs';
+import { packages } from './workspaces.mjs';
 import { stageGuard } from './stage.mjs';
 
 const registry = 'https://registry.npmjs.org';
-const endpoint = registry + '/-/stage/package/@signalsafe%2ftree-spec-editor';
-const exchange = registry + '/-/npm/v1/oidc/token/exchange/package/@signalsafe%2ftree-spec-editor';
 const digest = data => createHash('sha256').update(data).digest('hex');
 
-export function requirePilot(plan, reservation, runNumber, now) {
-    assert.equal(plan.approved.name, '@signalsafe/tree-spec-editor');
-    assert.equal(plan.approved.version, '0.7.0-beta.0');
-    assert.equal(plan.approved.channel, 'beta');
-    assert.deepEqual(plan.args, ['npm', 'publish', '--staged', '--provenance', '--access', 'public', '--tag', 'beta', '--json']);
+function stableDependencies(pkg) {
+    for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+        for (const [name, range] of Object.entries(pkg[field] ?? {})) {
+            // Only ordinary numeric registry ranges. Reject beta pins even in alternatives.
+            const numeric = /^(?:[~^=]|[<>]=?)?(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){0,2}$/;
+            assert(typeof range === 'string' && range.split('||').every(part =>
+                part.trim().split(/ +/).every(token => numeric.test(token))),
+                'Review non-stable dependency ' + name);
+        }
+    }
+}
+
+export function requirePilot(plan, reservation, runNumber, now, productionSHA) {
+    const {name, version, revision, channel: tag} = plan.approved;
+    const workspace = packages.get(name);
+    assert(workspace && workspace.pkg.version === version, 'Unknown staging candidate');
+    assert.match(revision, /^[0-9a-f]{40}$/);
+    assert.equal(channel(version), tag);
+    if (tag === 'latest') {
+        assert.equal(productionSHA, revision, 'Production staging paused');
+        stableDependencies(workspace.pkg);
+    } else {
+        assert.equal(tag, 'beta');
+    }
+    assert.deepEqual(plan.args, ['npm', 'publish', '--staged', '--provenance', '--access', 'public', '--tag', tag, '--json']);
+    assert(now < Date.parse('2027-01-02T00:00:00Z'), 'Backport review due');
     const {inventory: review} = reservation;
     assert.equal(review.observer, 'denverprogrammer');
     const age = now - Date.parse(review.observedAt);
     assert(age >= 0 && age < 3600000, 'Refresh the registry review');
     // One reservation per workflow run number, even for two dispatches of the same revision.
     assert.deepEqual(reservation, {
-        revision: plan.approved.revision, number: runNumber, inventory: review,
+        revision, candidate: name + '@' + version, channel: tag, number: runNumber, inventory: review,
         tokenBypassDisabled: true, queueEmpty: true, independentReadbackReady: true,
     });
     assert.match(runNumber, /^[1-9]\d{0,15}$/);
+    return workspace.dir;
 }
 
-async function submit(body, authorization) {
+async function submit(endpoint, body, authorization) {
     const response = await fetch(endpoint, {
         method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(30000),
         headers: {authorization, 'content-type': 'application/json'},
@@ -40,6 +62,9 @@ async function submit(body, authorization) {
 // Only the npm stage endpoint can receive package bytes. Never call Yarn's
 // default transport for this POST, even on an ambiguous network failure.
 export function pilotTransport(plan, directory, verify = stageGuard(plan)) {
+    const {slug} = packages.get(plan.approved.name);
+    const endpoint = registry + '/-/stage/package/@signalsafe%2f' + slug;
+    const exchange = registry + '/-/npm/v1/oidc/token/exchange/package/@signalsafe%2f' + slug;
     let exchanged = false;
     let attempted = false;
     return (next, info) => async () => {
@@ -66,7 +91,7 @@ export function pilotTransport(plan, directory, verify = stageGuard(plan)) {
         const save = (file, data) => writeFileSync(join(directory, file), data, {flag: 'wx', mode: 0o600});
         save('request.json', body);
         save('proof.json', JSON.stringify(proof));
-        const stageId = await submit(body, authorization);
+        const stageId = await submit(endpoint, body, authorization);
         save('stage.json', JSON.stringify({stageId}));
         return {body: {stageId}};
     };

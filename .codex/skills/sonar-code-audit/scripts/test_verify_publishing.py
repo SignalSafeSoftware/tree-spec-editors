@@ -1390,7 +1390,7 @@ class YarnRehearsalTests(unittest.TestCase):
         profile = checker.YarnRehearsal(digest, paths)
         self.enterContext(patch.dict(checker.YARN_REHEARSALS, {REPOSITORY: profile}))
 
-    def test_beta_pilot_is_not_a_rehearsal_or_an_unrestricted_writer(self):
+    def test_npm_stage_is_not_a_rehearsal_or_an_unrestricted_writer(self):
         repo = checker.PILOT_REPOSITORY
         self.verify["run"] = self.verify["run"].replace("--yarn-rehearsal", "--yarn-stage-pilot")
         stage = {
@@ -1402,7 +1402,7 @@ class YarnRehearsalTests(unittest.TestCase):
             "environment": {"name": "npm", "deployment": False},
             "steps": [{"run": "node stage-fixture.mjs"}],
         }
-        self.workflow["jobs"]["stage_beta"] = stage
+        self.workflow["jobs"]["stage_package"] = stage
         self.file.write_text(dump_workflow(self.workflow))
         with self.assertRaisesRegex(checker.PolicyError, "pilot restricted"):
             checker.verify_yarn_rehearsal(self.root, REPOSITORY, pilot=True)
@@ -1410,6 +1410,8 @@ class YarnRehearsalTests(unittest.TestCase):
             checker.verify_yarn_rehearsal(self.root, repo)
         for file in checker.PILOT_INPUTS:
             path = self.root / file
+            if file == "package.json":
+                continue  # Keep the valid private workspace manifest from setUp.
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"reviewed")
         profile = checker.YARN_REHEARSALS[REPOSITORY]
@@ -1418,7 +1420,7 @@ class YarnRehearsalTests(unittest.TestCase):
             out = io.StringIO()
             with chdir(self.root):
                 self.assertEqual(checker.main(["--root", ".", "--repository", repo, "--yarn-stage-pilot"], out=out), 0)
-            self.assertEqual(json.loads(out.getvalue())["scope"], "beta-stage-source-only")
+            self.assertEqual(json.loads(out.getvalue())["scope"], "npm-stage-source-only")
             for change in ({"environment": "other"}, {"permissions": {"contents": "write"}},
                            {"needs": ["verify"]}, {"runs-on": "self-hosted"},
                            {"steps": [{"run": "npm publish"}]}):

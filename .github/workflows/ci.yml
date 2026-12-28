@@ -6,8 +6,8 @@ on:
     branches: [main, develop]
   workflow_dispatch:
     inputs:
-      stage_beta:
-        description: Request evaluated staging of tree-spec-editor 0.7.0-beta.0 only. Never approves publication.
+      stage_candidate:
+        description: Request a single verified npm stage for independent review. Never approves publication.
         type: boolean
         default: false
       release_approval:
@@ -79,6 +79,14 @@ jobs:
       - name: Install policy dependencies
         run: |
           python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
+      - name: Reject incomplete staging requests
+        if: >-
+          github.event_name == 'workflow_dispatch' && inputs.stage_candidate &&
+          (inputs.release_candidate == '' || inputs.release_approval == 'none' ||
+           (inputs.release_approval == 'production' && vars.NPM_PRODUCTION_STAGING_SHA != github.sha))
+        run: |
+          echo 'Missing staging approval, exact candidate or enabled production revision.' >&2
+          exit 1
       - name: Verify the reviewed workflow and isolated stage-only pilot
         run: python .codex/skills/sonar-code-audit/scripts/verify_publishing.py --root . --yarn-stage-pilot --repository '${{ github.repository }}'
       - name: Check shared audit policy and original publisher bindings
@@ -519,6 +527,7 @@ jobs:
       RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
       CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
       RECEIPT_SHA: ${{ needs.consumers.outputs.receipt_sha }}
+      PRODUCTION_SHA: ${{ vars.NPM_PRODUCTION_STAGING_SHA }}
       PILOT_REVIEW: ${{ vars.NPM_STAGE_REVIEW }}
     steps:
       - name: Require public protected main and a complete request
@@ -545,19 +554,22 @@ jobs:
           tools-only: 'true'
       - uses: $/.github/actions/replay
 
-  stage_beta:
-    name: Stage tree-spec-editor beta for independent review
+  stage_package:
+    name: Stage one package for independent review
     needs: [complete, consumers, release]
     if: >-
       needs.complete.result == 'success' && needs.consumers.result == 'success' && needs.release.result == 'success' &&
-      github.event_name == 'workflow_dispatch' && inputs.stage_beta == true &&
-      github.event.inputs.stage_beta == 'true' && inputs.release_approval == 'prerelease' &&
-      inputs.package == '' && inputs.release_candidate == '@signalsafe/tree-spec-editor@0.7.0-beta.0' &&
+      github.event_name == 'workflow_dispatch' && inputs.stage_candidate == true &&
+      github.event.inputs.stage_candidate == 'true' &&
+      inputs.package == '' && inputs.release_candidate != '' &&
+      ((inputs.release_approval == 'prerelease' && inputs.release_candidate == '@signalsafe/tree-spec-editor@0.7.0-beta.0') ||
+       (inputs.release_approval == 'production' && vars.NPM_PRODUCTION_STAGING_SHA == github.sha)) &&
       github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.private == false &&
       github.event.repository.fork == false && github.event.repository.archived == false &&
       github.repository_id == '1513343446' && github.repository_owner_id == '274973613' &&
       github.actor_id == '13615806' && github.run_attempt == '1' &&
       github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.visibility == 'public'
+    concurrency: npm-stage-${{ github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -573,6 +585,7 @@ jobs:
       RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
       CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
       RECEIPT_SHA: ${{ needs.consumers.outputs.receipt_sha }}
+      PRODUCTION_SHA: ${{ vars.NPM_PRODUCTION_STAGING_SHA }}
       PILOT_REVIEW: ${{ vars.NPM_STAGE_REVIEW }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -586,18 +599,19 @@ jobs:
         with:
           tools-only: 'true'
       - uses: $/.github/actions/replay
-      - name: Submit the verified tree-spec-editor beta once
+      - name: Submit the verified archive to staging once
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/stage-proof"
           mkdir -m 700 "$proof" "$RUNNER_TEMP/clean-home"
-          archive="$RUNNER_TEMP/candidate/signalsafe-tree-spec-editor-0.7.0-beta.0.tgz"
-          target=packages/editor/react
+          plan="$RUNNER_TEMP/pilot-plan.json"
+          target=$(jq -er '.target' "$plan")
+          tag=$(jq -er '.approved.channel' "$plan")
+          # Repack only the verified files, including assets from workspaces without dist.
           test ! -e "$target/dist"
-          # Themes ship source assets directly. Repack only the verified archive.
-          mv "$target" "$RUNNER_TEMP/theme-source"
+          mv "$target" "$RUNNER_TEMP/workspace-source"
           mkdir "$target"
-          tar -xzf "$archive" --strip-components=1 -C "$target"
+          tar -xzf "$RUNNER_TEMP/stage-archive.tgz" --strip-components=1 -C "$target"
           printf '\nhttpRetry: 0\nplugins:\n  - path: ./scripts/pilot-plugin.cjs\n    spec: "@signalsafe/tree-spec-editors-pilot"\n' >> .yarnrc.yml
           cd "$target"
           env -i HOME="$RUNNER_TEMP/clean-home" PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" \
@@ -609,16 +623,17 @@ jobs:
             GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_SERVER_URL="$GITHUB_SERVER_URL" \
             GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
             ACTIONS_ID_TOKEN_REQUEST_URL="$ACTIONS_ID_TOKEN_REQUEST_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            yarn npm publish --staged --provenance --access public --tag beta --json | tee "$RUNNER_TEMP/result.jsonl"
-          tail -n 1 "$RUNNER_TEMP/result.jsonl" | jq -e --slurpfile stage "$proof/stage.json" '
+            yarn npm publish --staged --provenance --access public --tag "$tag" --json | tee "$RUNNER_TEMP/result.jsonl"
+          tail -n 1 "$RUNNER_TEMP/result.jsonl" | jq -e --slurpfile plan "$plan" --slurpfile stage "$proof/stage.json" '
             select(.stageId == $stage[0].stageId and .staged == true and .published == false and .dryRun == false and
-              .name == "@signalsafe/tree-spec-editor" and .version == "0.7.0-beta.0" and .tag == "beta" and
+              .name == $plan[0].approved.name and .version == $plan[0].approved.version and
+              .tag == $plan[0].approved.channel and
               .provenance == true and .registry == "https://registry.npmjs.org" and .access == "public")
           ' > "$proof/receipt.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: beta-stage-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          name: npm-stage-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stage-proof/
           retention-days: 1
           if-no-files-found: error

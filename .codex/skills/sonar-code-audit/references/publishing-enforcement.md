@@ -207,9 +207,11 @@ version and revision. Use prerelease approval for `release:alpha`,
 `release:beta` or `release:next` (including rc) and a separate production
 approval for `release:stable` (latest). Neither authorizes a registry write.
 
-Run `verify_publishing.py --root . --yarn-rehearsal --repository OWNER/REPO`
-in a dedicated required step from the checkout root. For a reviewed stage-only
-pilot, use `--yarn-stage-pilot` in place of `--yarn-rehearsal`. Neither
+Use `verify_publishing.py --root . --yarn-stage-pilot --repository OWNER/REPO`
+in a required step for the pinned stage-only workflow. A rehearsal-only
+workflow uses `--yarn-rehearsal`. Stable staging also requires a separate
+revision opt-in and a fresh reservation for the exact candidate, tag and
+run number. See the repository README for the staging controls. Neither
 mode replaces `--policy` or live inventory checks. Both return only
 `hold`, with zero publishers checked, `publish: false` and `staged: false`.
 The receipt envelope contains exactly `packages`, `publish`, `revision`,
