@@ -15,7 +15,7 @@ import shlex
 import subprocess
 import sys
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import TextIO
@@ -1134,42 +1134,42 @@ def rehearsal_digest(root: Path, workflows: dict[str, object], paths: tuple[str,
 
 
 CI_WORKFLOW = "ci.yml"
-PILOT_REPOSITORY = "SignalSafeSoftware/platform"
+PILOT_REPOSITORY = "SignalSafeSoftware/tree-spec-editors"
 PILOT_INPUTS = (
     ".github/actions/replay/action.yml",
     ".github/stage-policy.json",
-    "scripts/core-pilot.mjs",
+    "scripts/beta-pilot.mjs",
     "scripts/pilot-plugin.cjs",
-    "tests/core-pilot.test.mjs",
-    "packages/core/typescript/package.json",
+    "tests/beta-pilot.test.mjs",
+    "packages/core/package.json",
     ".codex/skills/sonar-code-audit/scripts/verify_publishers.py",
     ".codex/skills/sonar-code-audit/scripts/verify_sonar.py",
 )
-PILOT_DIGEST = "7e6e636c59ae0875eb91e4a6e4732d8cbcdeb03099956a64765e7e2aba57a6dd"
+PILOT_DIGEST = "fb259a58930dadd5a3fd163abf3ba4840b951853fa78f23bd98860641a8b249a"
 
 
-def check_pilot_job(job: dict[str, object]) -> None:
-    require_gates(job, ["complete", "verify", "release"], "Core staging")
+def check_pilot_job(job: dict[str, object], profile: YarnRehearsal) -> None:
+    require_gates(job, [*profile.gates, "release"], "Beta staging")
     require(job.get("environment") == {"name": "npm", "deployment": "false"}, "protected npm environment required")
     require(job.get("permissions") == {
         "contents": "read", "pull-requests": "read", "id-token": "write",
-    }, "unexpected Core staging permissions")
-    require(job.get("runs-on") == "ubuntu-latest", "hosted Core staging runner required")
+    }, "unexpected beta staging permissions")
+    require(job.get("runs-on") == "ubuntu-latest", "hosted beta staging runner required")
 
 
 def verify_yarn_rehearsal(root: Path, repository: str, *, pilot: bool = False) -> dict[str, object]:
     require(repository in YARN_REHEARSALS, "no reviewed Yarn rehearsal for this repository")
     profile = YARN_REHEARSALS[repository]
     if pilot:
-        require(repository == PILOT_REPOSITORY, "pilot restricted to Platform")
-        profile = YarnRehearsal(PILOT_DIGEST, profile.paths + PILOT_INPUTS)
+        require(repository == PILOT_REPOSITORY, "pilot restricted to the reviewed repository")
+        profile = replace(profile, digest=PILOT_DIGEST, paths=profile.paths + PILOT_INPUTS)
     manifest = load_json(Path("package.json"), root)
     require(manifest.get("private") is True, "workspace root must be private")
     require(manifest.get("packageManager") == "yarn@4.19.0", "unexpected Yarn version")
     check_npmrc(root)
     workflows = read_workflows(root)
     if pilot:
-        check_pilot_job(job_at(workflows, CI_WORKFLOW, "stage_core"))
+        check_pilot_job(job_at(workflows, CI_WORKFLOW, "stage_beta"), profile)
     allowed = {"contents": "read", "pull-requests": "read"}
     for filename, workflow in workflows.items():
         source = json.dumps(workflow)
@@ -1182,7 +1182,7 @@ def verify_yarn_rehearsal(root: Path, repository: str, *, pilot: bool = False) -
         for name, raw in jobs(workflow).items():
             job = mapping(raw, name)
             # The only exception also requires the exact whole-workflow and helper digest below.
-            if pilot and (filename, name) == (CI_WORKFLOW, "stage_core"):
+            if pilot and (filename, name) == (CI_WORKFLOW, "stage_beta"):
                 continue
             require(
                 permission(job, workflow).items() <= allowed.items(),
@@ -1205,7 +1205,7 @@ def verify_yarn_rehearsal(root: Path, repository: str, *, pilot: bool = False) -
         "schemaVersion": 1,
         "repository": repository,
         "status": "passed",
-        "scope": "core-stage-source-only" if pilot else "yarn-rehearsal-only",
+        "scope": "beta-stage-source-only" if pilot else "yarn-rehearsal-only",
         "sharedSourceSha256": shared,
         "profileSha256": actual,
         "sourceSha256": hashlib.sha256(bytes.fromhex(shared + actual)).hexdigest(),
@@ -1229,7 +1229,7 @@ def main(
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--policy", type=Path)
     mode.add_argument("--yarn-rehearsal", action="store_true", help="Read-only source check only")
-    mode.add_argument("--yarn-stage-pilot", action="store_true", help="Verify the pinned Core stage-only workflow")
+    mode.add_argument("--yarn-stage-pilot", action="store_true", help="Verify the pinned beta stage-only workflow")
     parser.add_argument("--repository", required=True)
     args = parser.parse_args(argv)
     try:
