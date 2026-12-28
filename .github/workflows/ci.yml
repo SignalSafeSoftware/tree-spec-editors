@@ -6,8 +6,12 @@ on:
     branches: [main, develop]
   workflow_dispatch:
     inputs:
+      stage_beta:
+        description: Request evaluated staging of tree-spec-editor-core 0.3.0-beta.0 only. Never approves publication.
+        type: boolean
+        default: false
       release_approval:
-        description: Owner approval for one labeled dry run on main (publication paused)
+        description: Owner approval for one labeled candidate on main (production paused)
         type: choice
         default: none
         options: [none, prerelease, production]
@@ -75,8 +79,8 @@ jobs:
       - name: Install policy dependencies
         run: |
           python -m pip install --only-binary :all: --require-hashes -r .codex/skills/sonar-code-audit/requirements.txt
-      - name: Require a read-only Yarn rehearsal
-        run: python .codex/skills/sonar-code-audit/scripts/verify_publishing.py --root . --yarn-rehearsal --repository '${{ github.repository }}'
+      - name: Verify the reviewed workflow and isolated stage-only pilot
+        run: python .codex/skills/sonar-code-audit/scripts/verify_publishing.py --root . --yarn-stage-pilot --repository '${{ github.repository }}'
       - name: Check shared audit policy and original publisher bindings
         run: bash tests/upstream-policies.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -301,7 +305,7 @@ jobs:
           yarn lint scripts tests
           yarn dedupe --check
           yarn npm audit --all --recursive
-          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/transfer.mjs --test-coverage-include=scripts/public-transfer.mjs --test-coverage-include=scripts/stage-readback.mjs --test-coverage-include=scripts/registry-evidence.mjs --test-coverage-include=scripts/stage.mjs --test-coverage-include=scripts/release-policy.mjs --test-coverage-include=scripts/check-paths.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/check-paths.test.mjs tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/transfer.test.mjs tests/public-transfer.test.mjs tests/stage-readback.test.mjs tests/stage.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
+          node --experimental-test-coverage --test-coverage-include=scripts/audit-dependencies.mjs --test-coverage-include=scripts/rehearse.mjs --test-coverage-include=scripts/release.mjs --test-coverage-include=scripts/transfer.mjs --test-coverage-include=scripts/public-transfer.mjs --test-coverage-include=scripts/stage-readback.mjs --test-coverage-include=scripts/registry-evidence.mjs --test-coverage-include=scripts/stage.mjs --test-coverage-include=scripts/beta-pilot.mjs --test-coverage-include=scripts/pilot-plugin.cjs --test-coverage-include=scripts/release-policy.mjs --test-coverage-include=scripts/check-paths.mjs --test-coverage-include=scripts/collect-tree-spec-editors.mjs --test-coverage-include=scripts/tree-spec-editors-evidence.mjs --test-coverage-include=scripts/private-signature.mjs --test-coverage-include=scripts/private-provenance.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/audit.lcov --test tests/check-paths.test.mjs tests/audit-dependencies.test.mjs tests/rehearse.test.mjs tests/release.test.mjs tests/transfer.test.mjs tests/public-transfer.test.mjs tests/stage-readback.test.mjs tests/stage.test.mjs tests/beta-pilot.test.mjs tests/collect-tree-spec-editors.test.mjs tests/tree-spec-editors-evidence.test.mjs tests/private-signature.test.mjs
           npm run audit:dependencies
       - name: Verify the selected archives together with both React peers
         env:
@@ -512,11 +516,13 @@ jobs:
     env:
       RELEASE_APPROVAL: ${{ inputs.release_approval || 'none' }}
       RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
+      RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
+      CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
+      RECEIPT_SHA: ${{ needs.consumers.outputs.receipt_sha }}
+      PILOT_REVIEW: ${{ vars.NPM_STAGE_REVIEW }}
     steps:
       - name: Require public protected main and a complete request
         env:
-          RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
-          CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
           TRUSTED: ${{ github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.archived == false && github.event.repository.visibility == 'public' && github.event.repository.private == false && !github.event.repository.fork && github.ref == 'refs/heads/main' && github.ref_protected }}
         run: |
           test "$TRUSTED" = true
@@ -537,57 +543,79 @@ jobs:
       - uses: $/.github/actions/setup-packages
         with:
           tools-only: 'true'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - uses: $/.github/actions/replay
+
+  stage_beta:
+    name: Stage tree-spec-editor-core beta for independent review
+    needs: [complete, consumers, release]
+    if: >-
+      needs.complete.result == 'success' && needs.consumers.result == 'success' && needs.release.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.stage_beta == true &&
+      github.event.inputs.stage_beta == 'true' && inputs.release_approval == 'prerelease' &&
+      inputs.package == '' && inputs.release_candidate == '@signalsafe/tree-spec-editor-core@0.3.0-beta.0' &&
+      github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.private == false &&
+      github.event.repository.fork == false && github.event.repository.archived == false &&
+      github.repository_id == '1513343446' && github.repository_owner_id == '274973613' &&
+      github.actor_id == '13615806' && github.run_attempt == '1' &&
+      github.ref == 'refs/heads/main' && github.ref_protected && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: npm
+      deployment: false
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    env:
+      RELEASE_APPROVAL: ${{ inputs.release_approval }}
+      RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
+      RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
+      CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
+      RECEIPT_SHA: ${{ needs.consumers.outputs.receipt_sha }}
+      PILOT_REVIEW: ${{ vars.NPM_STAGE_REVIEW }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          artifact-ids: ${{ needs.consumers.outputs.receipt_id }}
-          merge-multiple: true
-          digest-mismatch: error
-          path: ${{ runner.temp }}/evidence
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          artifact-ids: ${{ needs.consumers.outputs.candidate_id }}
-          merge-multiple: true
-          digest-mismatch: error
-          path: ${{ runner.temp }}/candidate
-      - name: Authenticate receipt against this verification job
-        env:
-          RECEIPT_SHA: ${{ needs.consumers.outputs.receipt_sha }}
-        run: |
-          [[ "$RECEIPT_SHA" =~ ^[a-f0-9]{64}$ ]] || exit 1
-          cd "$RUNNER_TEMP/evidence"
-          test "$(find . -mindepth 1)" = ./rehearsal.json
-          test ! -L rehearsal.json
-          test -f rehearsal.json
-          test "$(sha256sum rehearsal.json | cut -d' ' -f1)" = "$RECEIPT_SHA"
-      - name: Verify the merged PR label and channel approval
-        id: approval
-        env:
-          GH_TOKEN: ${{ github.token }}
+          node-version: 24
+          package-manager-cache: false
+      - uses: $/.github/actions/setup-packages
+        with:
+          tools-only: 'true'
+      - uses: $/.github/actions/replay
+      - name: Submit the verified tree-spec-editor-core beta once
         run: |
           set -euo pipefail
-          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          api="repos/$GITHUB_REPOSITORY"
-          pr=$(gh api --paginate --slurp "$api/commits/$GITHUB_SHA/pulls?per_page=100" |
-            jq -er '[.[][] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)]
-              | select(length == 1) | .[0].number')
-          [[ $pr =~ ^[1-9][0-9]*$ ]] || exit 1
-          gh api "$api/pulls/$pr" > "$RUNNER_TEMP/pr.json"
-          jq -e --argjson number "$pr" --argjson id "$GITHUB_REPOSITORY_ID" '
-            .number == $number and .base.repo.id == $id and .head.repo.id == $id
-          ' "$RUNNER_TEMP/pr.json" > /dev/null
-          main=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
-          unset GH_TOKEN
-          echo "main=$main" >> "$GITHUB_OUTPUT"
-      - name: Verify the approved Yarn 4 stage plan without signing or uploading
-        env:
-          MAIN_SHA: ${{ steps.approval.outputs.main }}
-          RECEIPT_ID: ${{ needs.consumers.outputs.receipt_id }}
-          RECEIPT_SHA: ${{ needs.consumers.outputs.receipt_sha }}
-          CANDIDATE_ID: ${{ needs.consumers.outputs.candidate_id }}
-        run: |
-          node --input-type=module -e '
-            import { stagePlan } from "./scripts/stage.mjs";
-            const plan = stagePlan(process.env, process.env.MAIN_SHA);
-            console.log("Verified " + plan.approved.channel + " candidate " + plan.approved.sha256);
-          '
-          echo "Approved dry run for $RELEASE_CANDIDATE. Publishing remains paused." >> "$GITHUB_STEP_SUMMARY"
+          proof="$RUNNER_TEMP/stage-proof"
+          mkdir -m 700 "$proof" "$RUNNER_TEMP/clean-home"
+          archive="$RUNNER_TEMP/candidate/signalsafe-tree-spec-editor-core-0.3.0-beta.0.tgz"
+          target=packages/core
+          test ! -e "$target/dist"
+          tar -xzf "$archive" --strip-components=1 -C "$target" package/dist
+          printf '\nhttpRetry: 0\nplugins:\n  - path: ./scripts/pilot-plugin.cjs\n    spec: "@signalsafe/tree-spec-editors-pilot"\n' >> .yarnrc.yml
+          cd "$target"
+          env -i HOME="$RUNNER_TEMP/clean-home" PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" \
+            CI=true GITHUB_ACTIONS=true YARN_IGNORE_PATH=1 YARN_ENABLE_TELEMETRY=0 YARN_ENABLE_SCRIPTS=0 \
+            YARN_NPM_PUBLISH_REGISTRY=https://registry.npmjs.org RUNNER_TEMP="$RUNNER_TEMP" \
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            GITHUB_REPOSITORY_ID="$GITHUB_REPOSITORY_ID" GITHUB_REPOSITORY_OWNER_ID="$GITHUB_REPOSITORY_OWNER_ID" \
+            GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" \
+            GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_SERVER_URL="$GITHUB_SERVER_URL" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" \
+            ACTIONS_ID_TOKEN_REQUEST_URL="$ACTIONS_ID_TOKEN_REQUEST_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            yarn npm publish --staged --provenance --access public --tag beta --json | tee "$RUNNER_TEMP/result.jsonl"
+          tail -n 1 "$RUNNER_TEMP/result.jsonl" | jq -e --slurpfile stage "$proof/stage.json" '
+            select(.stageId == $stage[0].stageId and .staged == true and .published == false and .dryRun == false and
+              .name == "@signalsafe/tree-spec-editor-core" and .version == "0.3.0-beta.0" and .tag == "beta" and
+              .provenance == true and .registry == "https://registry.npmjs.org" and .access == "public")
+          ' > "$proof/receipt.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: beta-stage-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stage-proof/
+          retention-days: 1
+          if-no-files-found: error

@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { stageGuard } from './stage.mjs';
+
+const registry = 'https://registry.npmjs.org';
+const endpoint = registry + '/-/stage/package/@signalsafe%2ftree-spec-editor-core';
+const exchange = registry + '/-/npm/v1/oidc/token/exchange/package/@signalsafe%2ftree-spec-editor-core';
+const digest = data => createHash('sha256').update(data).digest('hex');
+
+export function requirePilot(plan, reservation, runNumber, now) {
+    assert.equal(plan.approved.name, '@signalsafe/tree-spec-editor-core');
+    assert.equal(plan.approved.version, '0.3.0-beta.0');
+    assert.equal(plan.approved.channel, 'beta');
+    assert.deepEqual(plan.args, ['npm', 'publish', '--staged', '--provenance', '--access', 'public', '--tag', 'beta', '--json']);
+    const {inventory: review} = reservation;
+    assert.equal(review.observer, 'denverprogrammer');
+    const age = now - Date.parse(review.observedAt);
+    assert(age >= 0 && age < 3600000, 'Refresh the registry review');
+    // One reservation per workflow run number, even for two dispatches of the same revision.
+    assert.deepEqual(reservation, {
+        revision: plan.approved.revision, number: runNumber, inventory: review,
+        tokenBypassDisabled: true, queueEmpty: true, independentReadbackReady: true,
+    });
+    assert.match(runNumber, /^[1-9]\d{0,15}$/);
+}
+
+async function submit(body, authorization) {
+    const response = await fetch(endpoint, {
+        method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(30000),
+        headers: {authorization, 'content-type': 'application/json'},
+    });
+    assert.equal(response.status, 201, 'Unconfirmed transfer. Reconcile the queue before any new attempt.');
+    const {stageId} = await response.json();
+    assert.match(stageId, /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
+    return stageId;
+}
+
+// Only the npm stage endpoint can receive package bytes. Never call Yarn's
+// default transport for this POST, even on an ambiguous network failure.
+export function pilotTransport(plan, directory, verify = stageGuard(plan)) {
+    let exchanged = false;
+    let attempted = false;
+    return (next, info) => async () => {
+        const url = String(info.target);
+        if (new URL(url).origin !== registry) {
+            assert.equal(new URL(url).origin, new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL).origin);
+            assert.equal(info.method, 'GET');
+            return next();
+        }
+        assert.equal(info.method, 'POST');
+        if (url === exchange) {
+            assert(!exchanged && info.body === null);
+            exchanged = true;
+            return next();
+        }
+        assert(exchanged && !attempted && url === endpoint, 'Unauthorized registry operation');
+        attempted = true;
+        const authorization = info.headers.authorization;
+        assert(typeof authorization === 'string' && /^Bearer [^\s]+$/.test(authorization), 'Missing OIDC authorization');
+        const body = Buffer.from(JSON.stringify(info.body));
+        const proof = await verify({method: 'POST', url, body});
+        assert.equal(proof.provenanceVerified, true);
+        assert.equal(proof.bodySHA256, digest(body));
+        const save = (file, data) => writeFileSync(join(directory, file), data, {flag: 'wx', mode: 0o600});
+        save('request.json', body);
+        save('proof.json', JSON.stringify(proof));
+        const stageId = await submit(body, authorization);
+        save('stage.json', JSON.stringify({stageId}));
+        return {body: {stageId}};
+    };
+}

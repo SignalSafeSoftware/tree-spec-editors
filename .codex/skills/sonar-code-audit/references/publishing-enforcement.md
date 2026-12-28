@@ -208,8 +208,8 @@ version and revision. Use prerelease approval for `release:alpha`,
 approval for `release:stable` (latest). Neither authorizes a registry write.
 
 Run `verify_publishing.py --root . --yarn-rehearsal --repository OWNER/REPO`
-in a dedicated required step from the checkout root. Only Platform's pinned
-Core pilot uses `--yarn-stage-pilot` in place of `--yarn-rehearsal`. Neither
+in a dedicated required step from the checkout root. For a reviewed stage-only
+pilot, use `--yarn-stage-pilot` in place of `--yarn-rehearsal`. Neither
 mode replaces `--policy` or live inventory checks. Both return only
 `hold`, with zero publishers checked, `publish: false` and `staged: false`.
 The receipt envelope contains exactly `packages`, `publish`, `revision`,

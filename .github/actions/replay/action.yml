@@ -1,0 +1,72 @@
+name: Replay approved candidate
+description: Check exact-run artifacts, current main, the merged PR and owner selection
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ env.RECEIPT_ID }}
+        merge-multiple: true
+        digest-mismatch: error
+        path: ${{ runner.temp }}/evidence
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ env.CANDIDATE_ID }}
+        merge-multiple: true
+        digest-mismatch: error
+        path: ${{ runner.temp }}/candidate
+    - name: Authenticate receipt against this verification job
+      shell: bash
+      run: |
+        [[ "$RECEIPT_SHA" =~ ^[a-f0-9]{64}$ ]] || exit 1
+        cd "$RUNNER_TEMP/evidence"
+        test "$(find . -mindepth 1)" = ./rehearsal.json
+        test ! -L rehearsal.json
+        test -f rehearsal.json
+        test "$(sha256sum rehearsal.json | cut -d' ' -f1)" = "$RECEIPT_SHA"
+    - name: Verify the merged PR label and channel approval
+      id: approval
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+        api="repos/$GITHUB_REPOSITORY"
+        pr=$(gh api --paginate --slurp "$api/commits/$GITHUB_SHA/pulls?per_page=100" |
+          jq -er '[.[][] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA)]
+            | select(length == 1) | .[0].number')
+        [[ $pr =~ ^[1-9][0-9]*$ ]] || exit 1
+        gh api "$api/pulls/$pr" > "$RUNNER_TEMP/pr.json"
+        jq -e --argjson number "$pr" --argjson id "$GITHUB_REPOSITORY_ID" '
+          .number == $number and .base.repo.id == $id and .head.repo.id == $id
+        ' "$RUNNER_TEMP/pr.json" > /dev/null
+        main=$(gh api "$api/git/ref/heads/main" --jq .object.sha)
+        unset GH_TOKEN
+        echo "main=$main" >> "$GITHUB_OUTPUT"
+    - name: Replay the exact archive and validate a requested pilot
+      shell: bash
+      env:
+        MAIN_SHA: ${{ steps.approval.outputs.main }}
+        REQUEST_STAGE: ${{ github.event.inputs.stage_beta }}
+      run: |
+        set -euo pipefail
+        node --input-type=module -e '
+          import {writeFileSync} from "node:fs";
+          import {stagePlan} from "./scripts/stage.mjs";
+          import {requirePilot} from "./scripts/beta-pilot.mjs";
+          const env = process.env;
+          const plan = stagePlan(env, env.MAIN_SHA);
+          console.log("Verified " + plan.approved.channel + " candidate " + plan.approved.sha256);
+          if (env.REQUEST_STAGE === "true") {
+            const review = JSON.parse(env.PILOT_REVIEW);
+            requirePilot(plan, review, env.GITHUB_RUN_NUMBER, Date.now());
+            const options = {flag: "wx", mode: 0o600};
+            writeFileSync(".github/trusted-publishers.json", JSON.stringify(review.inventory), options);
+            const {archive, ...approved} = plan.approved;
+            writeFileSync(env.RUNNER_TEMP + "/pilot-plan.json", JSON.stringify({...plan, approved}), options);
+          }
+        '
+        if [[ "$REQUEST_STAGE" == true ]]; then
+          python3 .codex/skills/sonar-code-audit/scripts/verify_publishers.py --policy .github/stage-policy.json --inventory .github/trusted-publishers.json --repository SignalSafeSoftware/tree-spec-editors
+        fi

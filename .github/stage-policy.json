@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "repository": "SignalSafeSoftware/tree-spec-editors",
+  "publishers": [
+    {
+      "registry": "npm",
+      "package": "@signalsafe/tree-spec-editor-react",
+      "owner": "SignalSafeSoftware",
+      "repository": "tree-spec-editors",
+      "workflow": "ci.yml",
+      "environment": "npm",
+      "permissions": [
+        "createStagedPackage"
+      ]
+    },
+    {
+      "registry": "npm",
+      "package": "@signalsafe/tree-spec-editor-core",
+      "owner": "SignalSafeSoftware",
+      "repository": "tree-spec-editors",
+      "workflow": "ci.yml",
+      "environment": "npm",
+      "permissions": [
+        "createStagedPackage"
+      ]
+    },
+    {
+      "registry": "npm",
+      "package": "@signalsafe/tree-spec-editor",
+      "owner": "SignalSafeSoftware",
+      "repository": "tree-spec-editors",
+      "workflow": "ci.yml",
+      "environment": "npm",
+      "permissions": [
+        "createStagedPackage"
+      ]
+    },
+    {
+      "registry": "npm",
+      "package": "@signalsafe/tree-spec-editor-theme-bootstrap",
+      "owner": "SignalSafeSoftware",
+      "repository": "tree-spec-editors",
+      "workflow": "ci.yml",
+      "environment": "npm",
+      "permissions": [
+        "createStagedPackage"
+      ]
+    }
+  ]
+}
