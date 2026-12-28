@@ -1141,11 +1141,14 @@ PILOT_INPUTS = (
     "scripts/beta-pilot.mjs",
     "scripts/pilot-plugin.cjs",
     "tests/beta-pilot.test.mjs",
+    "packages/canvas/react/package.json",
     "packages/core/package.json",
+    "packages/editor/react/package.json",
+    "packages/theme/bootstrap/package.json",
     ".codex/skills/sonar-code-audit/scripts/verify_publishers.py",
     ".codex/skills/sonar-code-audit/scripts/verify_sonar.py",
 )
-PILOT_DIGEST = "9e14bc8dffcaccb2fcec22c2f9810761c307ac740aff0673d0e4d76902db3703"
+PILOT_DIGEST = "8fd2140d7a482ac3afbeca77125fa82395e4cdc407c0bf53f131541799cfa815"
 
 
 def check_pilot_job(job: dict[str, object], profile: YarnRehearsal) -> None:
