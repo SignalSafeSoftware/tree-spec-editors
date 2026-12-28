@@ -116,34 +116,45 @@ Changes require review against the shared policy before updating its digest.
 A successful rehearsal cannot prove what a live Yarn request would send or
 supply publisher evidence or provenance. Publishing remains paused.
 
-### Stage-only beta pilot
+### Stage a candidate for independent review
 
-Leave `stage_beta` off for ordinary verification and dry replays. The only
-eligible candidate is `@signalsafe/tree-spec-editor@0.7.0-beta.0`.
-First prepare a reviewed version PR, check sibling ranges and the immutable
-install, and review the updated source fingerprint. Leave the package filter blank to include all consumers.
+Leave `stage_candidate` off for verification. Only the `stage_package` job can
+request npm OIDC. Stable staging remains disabled unless separately authorized
+for the exact protected main revision. The workflow cannot approve an npm stage.
 
-1. Verify the main-only `npm` environment and the entire [stage policy](.github/stage-policy.json)
-   against authenticated npm settings. Only `createStagedPackage` is allowed.
-   Require two-factor authentication with token bypass disabled, an empty
-   queue and independent readback access. Keep production paused.
-2. Reserve one run in the repository variable `NPM_STAGE_REVIEW`. Set
-   `revision` to the exact main merge SHA, `number` to the next CI run number
-   as a string and `inventory` to the complete [reviewed snapshot](.codex/skills/sonar-code-audit/references/publishing-enforcement.md).
-   The observer must be `denverprogrammer` and the observation less than one
-   hour old at both checks. Set `tokenBypassDisabled`, `queueEmpty` and
-   `independentReadbackReady` to true only after verification. Include no secrets.
-3. Only the owner may opt in on the first attempt with `release:beta`,
-   `prerelease` approval and the exact candidate. Both replay and staging
-   validate the same-run evidence. Only the staging job can request OIDC.
-   Yarn verifies the signed request and submits it once. Remove the reservation
-   after the attempt. Reconcile ambiguous outcomes with npm before any retry.
-4. Retain the one-day proof and digest. Independently run [reviewStage](scripts/stage.mjs)
-   against the signed request and authenticated stage download. Check the ID,
-   publisher, package, version, time, tag, access and exact archive. Check any
-   returned signature and record unknown retention if npm omits it.
+1. Review the candidate manifest, update its source fingerprint after review
+   and verify every release check. Stable candidates require numeric registry
+   dependency ranges without prereleases or local references. Reassess the
+   picomatch backport before January 2, 2027 UTC or earlier on upstream changes.
+2. Confirm the main-only `npm` environment, maintainers and every
+   [publisher registration](.github/stage-policy.json) through authenticated
+   npm settings. Require only `createStagedPackage`, 2FA without bypass, an
+   empty queue and independent readback outside CI. Never put tokens in variables.
+3. Reserve one run with repository variable `NPM_STAGE_REVIEW`. Its JSON must
+   contain the exact `revision`, `candidate` (scoped name and version), `channel`
+   (`latest` or the workflow’s pinned `beta`), and the next workflow run
+   `number` as a decimal string. Include the complete `inventory` observed by
+   `denverprogrammer` less than one hour before both checks. Set
+   `tokenBypassDisabled`, `queueEmpty` and `independentReadbackReady` to true
+   only after verifying them. No other fields are allowed.
+4. For authorized stable staging only, set repository variable
+   `NPM_PRODUCTION_STAGING_SHA` to that exact commit. Use `release:stable` and
+   `production`. For the pinned beta use `release:beta` and `prerelease`.
+   Alpha and next are rehearsal only. The owner must explicitly select
+   `stage_candidate` on a fresh dispatch with all packages checked. Both jobs
+   replay the approval and exact archive. Yarn submits the verified signed
+   request once. Clear the reservation and any staging SHA after the attempt.
+   Reconcile uncertain outcomes with npm before another attempt.
+5. Retain the one-day proof and digest. Independently run
+   [reviewStage](scripts/stage.mjs) against the signed request and authenticated
+   stage download. Verify the ID, publisher, package, version, time, tag, access
+   and exact bytes. Compare any returned signature. Record unavailable signature
+   retention explicitly. Recheck grants and the patch review before approval.
 
-**Approving a stage publishes it.** Leave it pending until separately authorized.
-After approval, use [verifyPublished](scripts/registry-evidence.mjs) to verify
-the downloaded bytes, tag, registry signature, attestation and provenance.
-Block promotion and adoption until independent consumer checks pass.
+**Approving a stage publishes it.** Wait for separate authorization. After
+approval use [verifyPublished](scripts/registry-evidence.mjs) with the original
+request, independent review and selected stage ID. Check the registry tag,
+archive, signatures, attestation and build provenance against the signed
+request. Compare the submitted and public signature bytes independently.
+Verify fresh consumer installs and update the reviewed stable baseline before
+another release. Keep dependent releases and adoption blocked until checks pass.
