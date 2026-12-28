@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       stage_beta:
-        description: Request evaluated staging of tree-spec-editor-theme-bootstrap 0.4.0-beta.0 only. Never approves publication.
+        description: Request evaluated staging of tree-spec-editor-react 0.5.0-beta.0 only. Never approves publication.
         type: boolean
         default: false
       release_approval:
@@ -546,13 +546,13 @@ jobs:
       - uses: $/.github/actions/replay
 
   stage_beta:
-    name: Stage tree-spec-editor-theme-bootstrap beta for independent review
+    name: Stage tree-spec-editor-react beta for independent review
     needs: [complete, consumers, release]
     if: >-
       needs.complete.result == 'success' && needs.consumers.result == 'success' && needs.release.result == 'success' &&
       github.event_name == 'workflow_dispatch' && inputs.stage_beta == true &&
       github.event.inputs.stage_beta == 'true' && inputs.release_approval == 'prerelease' &&
-      inputs.package == '' && inputs.release_candidate == '@signalsafe/tree-spec-editor-theme-bootstrap@0.4.0-beta.0' &&
+      inputs.package == '' && inputs.release_candidate == '@signalsafe/tree-spec-editor-react@0.5.0-beta.0' &&
       github.repository == 'SignalSafeSoftware/tree-spec-editors' && github.event.repository.private == false &&
       github.event.repository.fork == false && github.event.repository.archived == false &&
       github.repository_id == '1513343446' && github.repository_owner_id == '274973613' &&
@@ -586,13 +586,13 @@ jobs:
         with:
           tools-only: 'true'
       - uses: $/.github/actions/replay
-      - name: Submit the verified tree-spec-editor-theme-bootstrap beta once
+      - name: Submit the verified tree-spec-editor-react beta once
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/stage-proof"
           mkdir -m 700 "$proof" "$RUNNER_TEMP/clean-home"
-          archive="$RUNNER_TEMP/candidate/signalsafe-tree-spec-editor-theme-bootstrap-0.4.0-beta.0.tgz"
-          target=packages/theme/bootstrap
+          archive="$RUNNER_TEMP/candidate/signalsafe-tree-spec-editor-react-0.5.0-beta.0.tgz"
+          target=packages/canvas/react
           test ! -e "$target/dist"
           # Themes ship source assets directly. Repack only the verified archive.
           mv "$target" "$RUNNER_TEMP/theme-source"
@@ -612,7 +612,7 @@ jobs:
             yarn npm publish --staged --provenance --access public --tag beta --json | tee "$RUNNER_TEMP/result.jsonl"
           tail -n 1 "$RUNNER_TEMP/result.jsonl" | jq -e --slurpfile stage "$proof/stage.json" '
             select(.stageId == $stage[0].stageId and .staged == true and .published == false and .dryRun == false and
-              .name == "@signalsafe/tree-spec-editor-theme-bootstrap" and .version == "0.4.0-beta.0" and .tag == "beta" and
+              .name == "@signalsafe/tree-spec-editor-react" and .version == "0.5.0-beta.0" and .tag == "beta" and
               .provenance == true and .registry == "https://registry.npmjs.org" and .access == "public")
           ' > "$proof/receipt.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
