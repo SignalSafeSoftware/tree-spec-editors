@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { channel } from '../scripts/release.mjs';
 import { paths, read } from '../scripts/workspaces.mjs';
 
 export const sha = data => createHash('sha256').update(data).digest('hex');
@@ -32,7 +33,7 @@ export function bundle(t, source = { revision, tree }) {
     const artifacts = {};
     const reports = read('sonar-coverage.json').reports;
     for (const [slot, path] of Object.entries(paths)) {
-        const { name, version } = read(path + '/package.json');
+        const { name, version } = JSON.parse(git('show', revision + ':' + path + '/package.json'));
         const filename = 'signalsafe-' + slot + '-' + version + '.tgz';
         const bytes = source.archives?.[slot] ?? 'test-' + slot;
         const items = artifacts[slot] = {
@@ -99,7 +100,8 @@ export function dispatchFixture(t, jobs, wire, version = '97.0.0', slot = 'tree-
     const tree = git('write-tree');
     const revision = git('commit-tree', tree, '-p', prior, '-m', 'after');
     const hashes = Object.fromEntries(files.map(file => [file, sha(readFileSync(file))]));
-    const { approved, request } = wire(version, 'latest', manifest, revision, manifest.name);
+    const tag = channel(version);
+    const { approved, request } = wire(version, tag, manifest, revision, manifest.name);
     const b = bundle(t, { revision, tree, archives: { [slot]: approved.archive } });
     const { artifacts, context, receipt } = b;
     const baseline = read('docs/release-baseline.json');
@@ -113,10 +115,10 @@ export function dispatchFixture(t, jobs, wire, version = '97.0.0', slot = 'tree-
     context.approval = {
         actorId: '13615806', actor: 'owner', triggeringActor: 'owner', createdAt: new Date(Date.now() - 8000).toISOString(),
         pull: { number: 7, merged: true, merge_commit_sha: revision, base: { ref: 'main', repo }, head: { repo },
-            labels: [{ name: 'release:stable' }] }, jobs: [...jobs],
+            labels: [{ name: 'release:' + (tag === 'latest' ? 'stable' : tag) }] }, jobs: [...jobs],
     };
     const policy = {
-        repo: context.repository.split('/')[1], candidate: manifest.name + '@' + version, approval: 'production',
+        repo: context.repository.split('/')[1], candidate: manifest.name + '@' + version, approval: tag === 'latest' ? 'production' : 'prerelease',
         revision, runId: context.runId, pull: 7, required: jobs, inputsSHA256: sha(JSON.stringify(hashes)),
     };
     return { ...b, policy, manifest, hashes, request, approved };

@@ -5,9 +5,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { prerelease } from 'semver';
 import { systemTarCommand } from '../scripts/package-archive.mjs';
 import { rehearse } from '../scripts/rehearse.mjs';
-import { packages } from '../scripts/workspaces.mjs';
+import { packages, read } from '../scripts/workspaces.mjs';
 
 function pack(dir, filename, manifest) {
     mkdirSync(join(dir, 'package'), { recursive: true });
@@ -22,6 +23,7 @@ function fixture(t) {
     const directory = mkdtempSync(join(tmpdir(), 'rehearse-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const revision = 'a'.repeat(40);
+    const published = read('docs/release-baseline.json');
     const baseline = {};
     const registry = {};
     const integrity = 'sha512-' + createHash('sha512').update('baseline').digest('base64');
@@ -31,7 +33,8 @@ function fixture(t) {
         const { name, version } = pkg;
         const tag = slug + '/v' + version;
         selected.push(slug);
-        baseline[slug] = { version, integrity, gitHead: revision, sha256: 'b'.repeat(64) };
+        const latest = prerelease(version) ? published[slug].version : version;
+        baseline[slug] = { version: latest, integrity, gitHead: revision, sha256: 'b'.repeat(64) };
         plan.packages.push({ name, version, tag, requires: [] });
         const dir = join(directory, slug);
         mkdirSync(dir);
@@ -39,10 +42,10 @@ function fixture(t) {
         pack(dir, filename, pkg);
         writeFileSync(join(dir, 'run.txt'), '123/2\n');
         writeFileSync(join(dir, 'revision.txt'), revision);
-        registry[slug] = { latest: version, versions: [version], integrity };
+        registry[slug] = { latest, versions: [...new Set([latest, version])], integrity };
     }
     const [first, second] = plan.packages;
-    second.requires.push({ name: first.name, range: first.version });
+    second.requires.push({ name: first.name, range: baseline[selected[0]].version + ' || ' + first.version });
     return { directory, revision, plan, baseline, registry, selected, tags: [] };
 }
 
@@ -56,7 +59,12 @@ test('ordered family and independent receipts distinguish occupied and unused ve
     assert.equal(all.packages.length, input.selected.length);
     assert(all.packages.every((item) => item.status === 'occupied'));
     const single = rehearse({ ...input, target: second });
-    assert.deepEqual(single.packages, [all.packages[1]]);
+    const sibling = all.packages[1];
+    assert.equal(sibling.requires[0].resolved, all.packages[0].version);
+    assert.deepEqual(single.packages, [{
+        ...sibling,
+        requires: [{ ...sibling.requires[0], resolved: input.baseline[first].version }],
+    }]);
     const prior = '0.0.0';
     input.baseline[first].version = prior;
     input.registry[first].latest = prior;
