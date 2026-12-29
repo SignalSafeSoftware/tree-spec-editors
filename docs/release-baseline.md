@@ -8,6 +8,8 @@ The [reviewed baseline](release-baseline.json) pins the published archive SHA-25
 
 [Editor shell 0.7.0](https://www.npmjs.com/package/@signalsafe/tree-spec-editor/v/0.7.0) was published on 2026-12-29 from [the monorepo workflow](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/runs/52479005021). The public archive matched the staged bytes. The npm signature, publication attestation and signed build provenance were verified.
 
+[Bootstrap theme 0.4.0](https://www.npmjs.com/package/@signalsafe/tree-spec-editor-theme-bootstrap/v/0.4.0) was published on 2026-12-29 from [the monorepo workflow](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/runs/52489780613). The public archive matched the staged bytes. The npm signature, publication attestation and signed build provenance were verified.
+
 ## Original publisher snapshot
 
 On 2026-12-19 the workspace versions matched the original repositories' main manifests. The [import revisions](../upstreams.json) identify the source snapshots imported into staging.
@@ -23,7 +25,7 @@ These patch numbers were available at review time. Recheck npm and immutable tag
 
 ## Reconciling the seals
 
-- The [theme seal](../packages/theme/bootstrap/release-artifact.json) correctly pins the published **0.3.21**. The [0.3.22 preparation](../packages/theme/bootstrap/docs/current-release-candidate.md) changes card and choice-inspector spacing. Keep the historical seal. Require a separate review of the new archive and the packed browser layout checks before publishing 0.3.22.
+- The [theme seal](../packages/theme/bootstrap/release-artifact.json) records the standalone **0.3.21** archive. The [narrow-panel spacing changes](../packages/theme/bootstrap/docs/current-release-candidate.md) prepared under 0.3.22 shipped in 0.4.0.
 - The [Core seal](../packages/core/release-artifact.json) records a [later rebuild](https://github.com/SignalSafeSoftware/tree-spec-editor-core/commit/ea4a63fd00eae51e8bd8e540f1b69ef4e95bde09) with digest `d0d34f30…`. The [original 0.2.8 tag](https://github.com/SignalSafeSoftware/tree-spec-editor-core/blob/v0.2.8/release-artifact.json) and npm both identify `6d85961a…`. Preserve both records and use a fresh version for the next Core archive.
 - Canvas and Editor seals match the registry bytes for their respective versions. Neither seal authorizes a rebuilt staging archive.
 
@@ -31,6 +33,6 @@ Keep TreeSpec external. Verify Core first, then Canvas, then Editor. Align the C
 
 ## Reviewing the evidence
 
-In a clean npm consumer, install the exact baseline versions with strict peers and scripts disabled. Run `npm audit signatures --json --include-attestations`. For each package, verify the npm publish and SLSA subjects against the downloaded tarball's SHA-512 and npm integrity. Compare its SHA-256 with the original tag's seal and this baseline. Derive `gitHead` from the SLSA resolved commit because these tarball publications omit the npm manifest field. Check the original GitHub repository, `ci.yml`, tag and commit against that provenance.
+In a clean npm consumer, install the exact baseline versions with strict peers and scripts disabled. Run `npm audit signatures --json --include-attestations`. For each package, verify the npm publish and SLSA subjects against the downloaded tarball's SHA-512 and npm integrity. Compare the archive SHA-256 with the corresponding baseline entry. Verify the repository, `ci.yml` workflow, ref, run and commit against the signed build provenance. Check the resolved commit against the baseline and any `gitHead` present in the npm manifest. Use the original tag seals only for the historical standalone releases.
 
 All four passed these checks with npm 11.21.2. The original workflows were active. This evidence covers past releases only. Recheck current trusted-publisher grants separately and review each new archive before publication.
