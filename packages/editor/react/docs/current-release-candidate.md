@@ -1,4 +1,10 @@
-# Coordinated release: @signalsafe/tree-spec-editor 0.6.0
+# @signalsafe/tree-spec-editor 0.7.0 candidate
+
+Use the published Editor Core 0.3.0 and React canvas 0.5.0 with this shell. The host still supplies React, React DOM, `@xyflow/react` and its stylesheet. No theme upgrade is required.
+
+Qualify the packed shell with both React peer lines before [release](../RELEASING.md). The isolated gallery uses its own published pins. Historical approvals and archive seals below apply only to the releases they identify.
+
+## Historical 0.6.0 release
 
 This release adopts the maintained React Flow 13 canvas through `@xyflow/react` and `@signalsafe/tree-spec-editor-react` 0.4.1. Hosts update their dependency and stylesheet imports together; the previous React Flow 11 package has no compatibility alias. React 18 and 19 remain supported.
 

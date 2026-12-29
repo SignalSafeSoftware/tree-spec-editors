@@ -12,7 +12,7 @@
 
 **The host application owns styling.** Map `graph-editor-*` classes to your design system, or load optional host CSS (Bootstrap, MUI, Tailwind, etc.).
 
-Peer dependencies: `react`, `react-dom` and `@xyflow/react` `^13.1.0`. Canvas remains the runtime dependency `@signalsafe/tree-spec-editor-react` `^0.4.0`. The 0.6.0 source candidate is unpublished; see [the migration guide](./REACT_FLOW_13_MIGRATION.md) for coordinated artifact adoption.
+The host supplies React and React DOM 18 or 19 within the declared peer ranges and `@xyflow/react` `^13.1.0`. The shell depends on React canvas `^0.4.1 || 0.5.0`. See the [migration guide](./REACT_FLOW_13_MIGRATION.md) for stylesheet and package changes.
 
 ---
 

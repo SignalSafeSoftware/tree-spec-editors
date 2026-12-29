@@ -1,6 +1,6 @@
 {
     "name": "@signalsafe/tree-spec-editor",
-    "version": "0.7.0-beta.0",
+    "version": "0.7.0",
     "type": "module",
     "description": "UI-kit agnostic TreeSpec graph editor shell (React Flow canvas, panels, modals, toolbar).",
     "license": "MIT",
@@ -10,7 +10,7 @@
         "directory": "packages/editor/react"
     },
     "bugs": {
-        "url": "https://github.com/SignalSafeSoftware/tree-spec-editor/issues"
+        "url": "https://github.com/SignalSafeSoftware/tree-spec-editors/issues"
     },
     "homepage": "https://signalsafesoftware.github.io/tree-spec-editor/",
     "keywords": [
