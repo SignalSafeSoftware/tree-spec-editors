@@ -1,3 +1,7 @@
+## 0.5.0 (unreleased)
+
+- Support Editor Core 0.3.0 alongside the existing 0.2.x range starting at 0.2.8. React 18 and 19 support and public TypeScript declarations are unchanged.
+
 ## 0.4.1 — 2026-12-16
 
 - Seal the final coordinated graph canvas archive after dependency and documentation updates. The `v0.4.0` publish gate correctly rejected its stale archive hash before upload; that immutable tag remains unchanged and no 0.4.0 registry publication is claimed.

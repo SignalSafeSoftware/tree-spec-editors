@@ -65,7 +65,7 @@
     "dependencies": {
         "@signalsafe/tree-spec": "^0.4.7",
         "@signalsafe/tree-spec-editor-core": "^0.2.8 || 0.3.0",
-        "@signalsafe/tree-spec-editor-react": "^0.4.1 || 0.5.0-beta.0"
+        "@signalsafe/tree-spec-editor-react": "^0.4.1 || 0.5.0"
     },
     "peerDependencies": {
         "@xyflow/react": "^13.1.0",
@@ -73,7 +73,7 @@
         "react-dom": "^18.0.0 || ^19.3.1"
     },
     "devDependencies": {
-        "@signalsafe/tree-spec-editor-react": "0.4.1 || 0.5.0-beta.0",
+        "@signalsafe/tree-spec-editor-react": "0.4.1 || 0.5.0",
         "@testing-library/dom": "10.4.2",
         "@testing-library/react": "16.3.3",
         "@types/react": "19.3.4",
