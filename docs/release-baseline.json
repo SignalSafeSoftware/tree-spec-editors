@@ -6,10 +6,10 @@
     "integrity": "sha512-dBtpHsmxAl8rN/aaPnf1vozDJbYiH6G6o5Ffrk5i7TuoiAVYJuJfYtW3bPGPEeKyEj8aCxiXiGvHtYlv5VBxkg=="
   },
   "tree-spec-editor-core": {
-    "version": "0.2.8",
-    "sha256": "6d85961a634e05adb06806f4edfcef406180a6eef77b295d7a989e8f0e7ebba2",
-    "gitHead": "b3be3454a10cb80355c43be5dc70e59fe10fdea6",
-    "integrity": "sha512-GQL8o8i9tKyDrLxhhhyzczbqgh/PmJCvj/qzm6wlHjtyBxLXBF/N+97HPrFsYbRx5D90QpuURPbNS8XKFMZEOw=="
+    "version": "0.3.0",
+    "sha256": "3a4f5261d4527c5b2a6f42df43321b4587d09f6c140cc5cd0ebb266535406e98",
+    "gitHead": "42cb793fcfb042da0552d553308f61e37e873622",
+    "integrity": "sha512-r70MZRpRsq0UJY2JEexKOSdTsGxW/WbOLUsF1esypiww7LON2T7N0RjA5ayDMppfTD79BWedlKJcgJIysl2fsg=="
   },
   "tree-spec-editor-react": {
     "version": "0.4.1",
