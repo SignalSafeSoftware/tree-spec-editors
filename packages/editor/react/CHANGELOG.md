@@ -1,3 +1,7 @@
+## 0.7.0 (unreleased)
+
+- Support Editor Core 0.3.0 and React canvas 0.5.0 alongside the previous supported ranges. The public entry point, React peers and React Flow 13 stylesheet requirements are unchanged.
+
 ## 0.6.0 — 2026-12-16
 
 - Replace the `reactflow` 11 peer with maintained `@xyflow/react` `^13.1.0` and require the existing Canvas runtime dependency at `^0.4.1`. Hosts must update the package and its stylesheet import together; no compatibility alias is provided.

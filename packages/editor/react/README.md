@@ -2,14 +2,12 @@
 
 [Try the graph editor](https://signalsafesoftware.github.io/tree-spec-editor/). The showcase reuses the maintained scenario graph composition; the runtime remains UI-kit agnostic.
 
-[![Build](https://github.com/SignalSafeSoftware/tree-spec-editor/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/SignalSafeSoftware/tree-spec-editor/actions/workflows/ci.yml)
+[![Build](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@signalsafe/tree-spec-editor?logo=npm)](https://www.npmjs.com/package/@signalsafe/tree-spec-editor)
 [![npm downloads per month](https://img.shields.io/npm/dm/@signalsafe/tree-spec-editor?label=downloads%2Fmonth)](https://www.npmjs.com/package/@signalsafe/tree-spec-editor)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/SignalSafeSoftware/tree-spec-editor/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/SignalSafeSoftware/tree-spec-editors/blob/main/packages/editor/react/LICENSE)
 
-Release 0.6.0 supports the TreeSpec 0.4.7, editor-core 0.2.8 and React canvas 0.4.1 cohort on React 18 and 19.
-
-Current publication and host adoption: [current-state summary](docs/current-release-candidate.md).
+The [0.7.0 candidate](docs/current-release-candidate.md) supports Editor Core 0.3.0 and React canvas 0.5.0 on React 18 and 19. It retains compatibility with Core `^0.2.8` and canvas `^0.4.1`.
 
 **Published 0.6.0.** This breaking release adopts maintained React Flow 13 through `@xyflow/react` and Canvas 0.4.1. Replace the previous `reactflow` peer and stylesheet together. See [migration and installed-artifact verification](docs/REACT_FLOW_13_MIGRATION.md) and the [publication record](docs/current-release-candidate.md).
 
@@ -18,7 +16,7 @@ React **UI-kit agnostic shell** for authoring TreeSpec graphs: canvas (from `@si
 | | |
 |---|---|
 | **npm** | `@signalsafe/tree-spec-editor` |
-| **GitHub** | [SignalSafeSoftware/tree-spec-editor](https://github.com/SignalSafeSoftware/tree-spec-editor) |
+| **GitHub** | [TreeSpec Editors](https://github.com/SignalSafeSoftware/tree-spec-editors/tree/main/packages/editor/react) |
 | **Peer deps** | `react`, `react-dom`, `@xyflow/react` `^13.1.0` |
 
 ## What this package does
@@ -1264,7 +1262,7 @@ function addPromptNode(tree: EditorTree): EditorTree {
 
 ## Repository
 
-Standalone source and releases: [SignalSafeSoftware/tree-spec-editor](https://github.com/SignalSafeSoftware/tree-spec-editor).
+The [TreeSpec Editors monorepo](https://github.com/SignalSafeSoftware/tree-spec-editors/tree/main/packages/editor/react) contains the current source and [release instructions](RELEASING.md).
 
 Published as [`@signalsafe/tree-spec-editor`](https://www.npmjs.com/package/@signalsafe/tree-spec-editor) on npm.
 
