@@ -7,23 +7,52 @@ runs:
       with:
         artifact-ids: ${{ env.RECEIPT_ID }}
         merge-multiple: true
+        skip-decompress: true
         digest-mismatch: error
-        path: ${{ runner.temp }}/evidence
+        path: ${{ runner.temp }}/receipt-zip
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
       with:
         artifact-ids: ${{ env.CANDIDATE_ID }}
         merge-multiple: true
+        skip-decompress: true
         digest-mismatch: error
-        path: ${{ runner.temp }}/candidate
-    - name: Authenticate receipt against this verification job
+        path: ${{ runner.temp }}/candidate-zip
+    - name: Unpack the two expected files and authenticate the receipt
       shell: bash
       run: |
-        [[ "$RECEIPT_SHA" =~ ^[a-f0-9]{64}$ ]] || exit 1
-        cd "$RUNNER_TEMP/evidence"
-        test "$(find . -mindepth 1)" = ./rehearsal.json
-        test ! -L rehearsal.json
-        test -f rehearsal.json
-        test "$(sha256sum rehearsal.json | cut -d' ' -f1)" = "$RECEIPT_SHA"
+        # Keep download-artifact's digest checks without its deprecated ZIP extractor.
+        python3 -IS - <<'PYTHON'
+        import hashlib, os, re, stat
+        from pathlib import Path
+        from zipfile import ZipFile
+
+        root = Path(os.environ["RUNNER_TEMP"])
+
+        def unpack(source, destination, filename):
+            archive, = (root / source).iterdir()
+            if not stat.S_ISREG(archive.lstat().st_mode):
+                raise ValueError("Expected a regular artifact archive")
+            with ZipFile(archive) as bundle:
+                member, = bundle.infolist()
+                if (member.orig_filename != filename or member.filename != filename or
+                        stat.S_IFMT(member.external_attr >> 16) not in (0, stat.S_IFREG) or
+                        not 0 < member.file_size <= 16 * 1024 * 1024):
+                    raise ValueError("Unexpected release artifact member")
+                data = bundle.read(member)
+            folder = root / destination
+            folder.mkdir(mode=0o700)
+            with (folder / filename).open("xb") as output:
+                output.write(data)
+            return data
+
+        receipt = unpack("receipt-zip", "evidence", "rehearsal.json")
+        if hashlib.sha256(receipt).hexdigest() != os.environ["RECEIPT_SHA"]:
+            raise ValueError("Receipt digest mismatch")
+        candidate = os.environ["RELEASE_CANDIDATE"]
+        if not re.fullmatch(r"@signalsafe/[a-z0-9-]+@[0-9A-Za-z.-]+", candidate):
+            raise ValueError("Invalid release candidate")
+        unpack("candidate-zip", "candidate", candidate[1:].replace("/", "-").replace("@", "-") + ".tgz")
+        PYTHON
     - name: Verify the merged PR label and channel approval
       id: approval
       env:
