@@ -1,4 +1,10 @@
-# Release candidate: @signalsafe/tree-spec-editor-react 0.4.1
+# @signalsafe/tree-spec-editor-react 0.5.0 candidate
+
+Use the published `@signalsafe/tree-spec-editor-core@0.3.0` to verify this candidate. Existing hosts on `^0.2.8` remain supported. The canvas still uses `@xyflow/react` 13 and the host supplies its stylesheet. No new peer or stylesheet is required.
+
+The monorepo release workflow verifies the packed canvas. Earlier standalone archive seals and approvals apply only to their original artifacts.
+
+## Historical 0.4.1 candidate notes
 
 This unpublished source candidate replaces the React Flow 11 peer with `@xyflow/react` ^13.1.0 (development pin 13.1.0). React 18 and React 19 remain supported. The package retains its public editor prop names, domain tree model, read-only guards, selection, history, autosave and viewport behavior. Its owning canvas callbacks and node/edge types now use the maintained React Flow APIs.
 
