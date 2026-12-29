@@ -1,9 +1,9 @@
 {
   "tree-spec-editor": {
-    "version": "0.6.0",
-    "sha256": "474de32a19b59794c36310fb180387d87519f40ef04b5db330782f014cee0f19",
-    "gitHead": "5afae02e03f9127636b0ed1052a44b9bf6d25672",
-    "integrity": "sha512-dBtpHsmxAl8rN/aaPnf1vozDJbYiH6G6o5Ffrk5i7TuoiAVYJuJfYtW3bPGPEeKyEj8aCxiXiGvHtYlv5VBxkg=="
+    "version": "0.7.0",
+    "sha256": "e2910f1a7b0a2cf63f24976b0023db96deeb65183562569025c0ecb6d0a526b8",
+    "gitHead": "5d4b8e166f321100b2ee5321439ec2c8e94c5d5d",
+    "integrity": "sha512-r42DEPq8C3UWklFNKUMf44d7/X56LRDUes/EEPdijAbvDft8Ca1wVO/dGM8V35DC5TyuAAl8JSMCP0hFkLVYTg=="
   },
   "tree-spec-editor-core": {
     "version": "0.3.0",
