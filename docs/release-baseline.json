@@ -18,9 +18,9 @@
     "integrity": "sha512-4jRLRKNh/Zw3JnnvjheH5Jdd4ht5HL9QeiogeY40Fte6OFAYx38ymvQvLkNkFNSx4e5kPfrQfwipXgVsfL30yw=="
   },
   "tree-spec-editor-theme-bootstrap": {
-    "version": "0.3.21",
-    "sha256": "94c11f88b8f2ec55ea1dbd89becb921bbc0fab0cf22569fde0b973b0a83af653",
-    "gitHead": "2dcea8d50bc8836209da47069be13c8fed98e2ef",
-    "integrity": "sha512-RzCiWYuZSBpqh/WxeFCCTFAAJl4gYZ2asNF5BIrNd0T7KH9dRplbbzAVVcbRbZHqNnQVswXnRWaRaW3/0wPSOw=="
+    "version": "0.4.0",
+    "sha256": "a5eebfa2208d7d5ba8ff8de86caa69973567e23b08424e40f7eb6ac2f2321997",
+    "gitHead": "dff744d70864789221dd5557ea684d9701e96ccd",
+    "integrity": "sha512-b25hSeuzIINClxfodLa/CvzaglmhY1t/w9DybxXc5pjK+gguwfIO/O7xBGhUCB2HOw/PeFsUCZMSZWiTEStaqg=="
   }
 }
