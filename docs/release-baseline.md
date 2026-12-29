@@ -4,6 +4,8 @@ The [reviewed baseline](release-baseline.json) pins the published archive SHA-25
 
 [Core 0.3.0](https://www.npmjs.com/package/@signalsafe/tree-spec-editor-core/v/0.3.0) was published on 2026-12-29 from [the monorepo workflow](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/runs/52455104398). Its npm signature, publication attestation, build provenance and archive matched the reviewed release. Keep the standalone seals below as historical evidence.
 
+[React canvas 0.5.0](https://www.npmjs.com/package/@signalsafe/tree-spec-editor-react/v/0.5.0) was published on 2026-12-29 from [the monorepo workflow](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/runs/52466445468). The public archive matched the staged bytes. The npm signature, publication attestation and signed build provenance were verified.
+
 ## Original publisher snapshot
 
 On 2026-12-19 the workspace versions matched the original repositories' main manifests. The [import revisions](../upstreams.json) identify the source snapshots imported into staging.
