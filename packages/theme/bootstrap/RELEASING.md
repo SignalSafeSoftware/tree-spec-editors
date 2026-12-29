@@ -1,28 +1,7 @@
-# Release preparation: editor theme 0.3.7
+# Releasing @signalsafe/tree-spec-editor-theme-bootstrap
 
-## Current npm publishing: GitHub Actions OIDC
+Use the [TreeSpec Editors workflow](https://github.com/SignalSafeSoftware/tree-spec-editors/blob/main/.github/workflows/ci.yml) and [monorepo release controls](https://github.com/SignalSafeSoftware/tree-spec-editors#label-controlled-yarn-4-releases-paused). The [standalone instructions](https://github.com/SignalSafeSoftware/tree-spec-editors/blob/5410eb1b758089c587d501a577e69af7950787ab/packages/theme/bootstrap/RELEASING.md) are historical.
 
-The npm package `@signalsafe/tree-spec-editor-theme-bootstrap` uses trusted publishing from
-`SignalSafeSoftware/tree-spec-editor-theme-bootstrap`, workflow `ci.yml`. The connection permits
-`npm publish` and staged publishing; separate dist-tag management is not granted.
-Publishing jobs use GitHub-hosted runners, Node 24, npm 11.21.2 and scoped
-`id-token: write` permission. Reusable workflow callers also grant this permission.
-No `NPM_TOKEN` publishing secret or `npm whoami` precheck is required.
-
-For this migration, release `0.3.9` with immutable tag `v0.3.9`
-after the migration PR and all required checks pass. Publish only through the
-workflow after merging the reviewed commit; do not move an existing release tag.
-Existing quality gates, package smoke checks and approved-archive checks remain
-required wherever configured. Python releases and dependency-install credentials
-are independent of this npm authentication change.
-
-Verify the GitHub publish job succeeds, npm serves the expected version/archive,
-and the package's trusted publisher status becomes validated. A newly saved
-connection must publish within npm's two-day validation window. Retain existing
-token access until OIDC publishing is verified; disabling token publishing and
-removing unused secrets is a separate follow-up. Never log credentials or OIDC tokens.
-
-
-Release `0.3.7` retains the installed Step 5 responsive choice/header and information-table insets. It ships CSS only through `./styles.css`, with no React or Bootstrap JavaScript dependency. The host supplies Bootstrap-compatible tokens.
-
-Run `npm run smoke:package`, `npm run publish:dry-run`, both layout checks, and the actual editor host at narrow widths and 200% text. Inspect the exact archive and approve its source revision and digest before publication. The existing CI publishes only on an approved `v*` tag after checks and smoke succeed; manual dispatch verifies without publishing. Publish in coordination with editor `0.5.0` and verify the downloaded registry artifact before host adoption.
+1. Verify the CSS export and [browser layouts](README.md) against the installed archive, Editor 0.7.0 consumers, security audits and coverage. Use ordinary verification with no release inputs for a rehearsal.
+2. For a stable release, verify the exact reviewed version and `release:stable` label on the merged PR. Require successful protected main checks and Sonar analysis, a current trusted publisher review and explicit owner authorization before staging.
+3. Verify the staged archive, signatures and provenance against the same workflow attempt before a separate npm approval. After publication verify the served archive and attestations, run clean consumer checks and update the [release baseline](https://github.com/SignalSafeSoftware/tree-spec-editors/blob/main/docs/release-baseline.md) before downstream adoption.

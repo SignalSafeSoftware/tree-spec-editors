@@ -1,11 +1,11 @@
 # @signalsafe/tree-spec-editor-theme-bootstrap
 
-[![Build](https://github.com/SignalSafeSoftware/tree-spec-editor-theme-bootstrap/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/SignalSafeSoftware/tree-spec-editor-theme-bootstrap/actions/workflows/ci.yml)
+[![Build](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/SignalSafeSoftware/tree-spec-editors/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@signalsafe/tree-spec-editor-theme-bootstrap?logo=npm)](https://www.npmjs.com/package/@signalsafe/tree-spec-editor-theme-bootstrap)
 [![npm downloads per month](https://img.shields.io/npm/dm/@signalsafe/tree-spec-editor-theme-bootstrap?label=downloads%2Fmonth)](https://www.npmjs.com/package/@signalsafe/tree-spec-editor-theme-bootstrap)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/SignalSafeSoftware/tree-spec-editor-theme-bootstrap/blob/main/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/SignalSafeSoftware/tree-spec-editors/blob/main/packages/theme/bootstrap/LICENSE)
 
-Current source and planned customer-subdomain impact: [current-state summary](docs/current-release-candidate.md).
+[Version 0.4.0](docs/current-release-candidate.md) targets TreeSpec Editor 0.7.0.
 
 CSS-only Bootstrap-token theme for semantic classes emitted by `@signalsafe/tree-spec-editor` and `@signalsafe/tree-spec-editor-react`.
 
@@ -55,6 +55,6 @@ development tool (no JavaScript runtime is shipped), use
 
 Choice inspector headers wrap fields and action controls at narrow widths and enlarged text. The Choices panel retains its bounded scroll area. Development browser regression: `node scripts/check-choice-header-layout.mjs /path/to/playwright/index.mjs /path/to/installed/theme [result.json]`.
 
-Card bodies and choice rows cap inline insets at three percent of their containing width on narrow cards; wide layouts keep the existing .75rem maximum. Flush bodies remain uninset.
+Card bodies and choice inspectors use the smaller of 5% of the containing width and `--editor-panel-padding` (default `0.75rem`) for inline padding. Flush bodies keep zero padding.
 
 See the [current release documentation](docs/current-release-candidate.md) for release-specific compatibility and verification boundaries.

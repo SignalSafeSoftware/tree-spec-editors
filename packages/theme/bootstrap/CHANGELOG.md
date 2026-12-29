@@ -1,4 +1,4 @@
-## 0.3.22 — 2026-12-13
+## 0.4.0 (unreleased)
 
 - Bound card-body and choice-inspector insets by their containing width so native select values remain readable in narrow panels at 200% text. Wide-panel insets and flush bodies retain their existing values.
 - Verify real Chromium layout against the installed normal archive in required CI, including enlarged text and enabled/disabled states.
